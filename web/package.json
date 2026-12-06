@@ -1,0 +1,24 @@
+{
+  "name": "guanghuamen-particles",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "光华门 · 粒子记忆 — 网页实时装置",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5273",
+    "build": "tsc --noEmit && vite build",
+    "build:single": "vite build --mode single",
+    "preview": "vite preview --port 5274",
+    "data": "node tools/run-pipeline.mjs"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.3.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.1",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}

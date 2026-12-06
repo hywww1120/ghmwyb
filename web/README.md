@@ -1,0 +1,144 @@
+# 光华门 · 粒子记忆（网页版）
+
+把 TouchDesigner 版《光华门·粒子记忆》重做为浏览器装置：**满屏尘埃浮游 → 手势聚合 → 点云成形**，
+保留原来的叙事文案与演出节奏（序幕三行诗 / 三态 / 结尾三段），并加入镜头穿行、景深、体积雾、光晕与合成音效。
+
+- 开发地址：`http://127.0.0.1:5273/`
+- 交付产物：`dist/index.html`（单文件，资源全内联，双击即可离线播放，约 26.5 MB）
+
+## 一、跑起来
+
+```bash
+cd D:\光华门\web
+npm install          # 首次
+npm run dev          # 开发（127.0.0.1:5273，热更新）
+npm run build        # 常规构建（会从 public/ 取资源，dist 里带独立文件）
+npm run build:single # 单文件构建（把资源 base64 内联进 index.html）
+```
+
+改了点云（`assets/pointclouds/*.ply`）之后重新烘焙：
+
+```bash
+python tools/pipeline.py --stage all      # 对齐 + 预览图 + 打包 public/data/cloud.bin
+```
+
+生成带内联资源的单文件（每次改完代码/资源都要重跑，否则 `dist/index.html` 是旧的）：
+
+```bash
+python tools/export.py                    # → dist/index.html
+```
+
+## 二、怎么演示
+
+打开页面后自动播放序幕（黑底白字逐行淡入，7.4 秒后出现「伸手，进入」）。
+
+| 操作 | 效果 |
+|---|---|
+| **握拳**（Closed_Fist）保持约 1 秒 | 粒子聚合成 **原貌**（1937 完整城楼） |
+| **双手张开**（两只手掌同时张开，保持约 1 秒） | 聚合成 **破损**（战后塌毁） |
+| **单手张开**（Open_Palm，画面里只露一只手） | 聚合成 **遗址**（今天的残墙） |
+| 30 秒无操作 | 自动进入「原貌」 |
+| 三态都看过，**且在遗址停留满 30 秒** | 进入结尾序列（三行字）→ 淡出 → 70 秒后自动回到序幕 |
+| `1` / `2` / `3` | 手动切三态（没有摄像头也能演） |
+| `0` / `Esc` | 交回手势控制 |
+| `R` / `空格` | 从头重播 |
+| `F` | 全屏 · `M` 静音 · `G` 开关手势 · `P` 暂停 · `H` 隐藏文字 · `D` 调试信息 |
+| **手掌横向移动 / 手腕朝中指根方向倾斜** | 镜头小幅偏航（±26°）/ 小幅滚转（±7°），跟着手走，松手回中 |
+| `←` / `→` | 手动推下一态 |
+
+> 手势需要**摄像头权限**：`localhost` 或 `https` 才能拿到 getUserMedia。没有摄像头时按 `1/2/3` 全流程照样可演。
+> 浏览器要求**先点一下页面**（或按任意键）才允许出声，所以声音从第一次交互开始。
+
+## 三、代码地图
+
+```
+web/
+├─ src/
+│  ├─ config.ts          所有可调参数（演出时长、取景、粒子、后期、文案与版面）
+│  ├─ cloud.ts           cloud.bin 解析（三模型 × 40 万点的归一化坐标/颜色/明暗）
+│  ├─ particles.ts       主粒子系统：morph / 爆散 / 尘埃球 / 景深 / 雾 / 闪烁
+│  ├─ nearDust.ts        近景尘埃层：永远包住镜头并按 mod 循环，制造穿行视差
+│  ├─ post.ts            自建后期链（亮部提取 + 两级高斯 + ACES/sRGB 一次编码）
+│  ├─ scene.ts           渲染器 / 相机 / 帧循环外壳
+│  ├─ cameraRig.ts       按三态权重取景 + 环绕/呼吸/手持噪声 + 尘埃阶段穿行
+│  ├─ show.ts            演出状态机（序幕 / 三态 / 结尾 / 循环），对应原 ctrl/state
+│  ├─ overlay.ts         DOM 文字层（1920×1080 舞台等比缩放）
+│  ├─ gesture.ts         MediaPipe 手势（GPU 优先，失败回落 CPU）+ 手部瞄准平滑
+│  ├─ gestureRules.ts    手势→状态映射 / 手腕+中指根 → 瞄准量（纯函数，可单测）
+│  ├─ audio.ts           合成音效（drone / whoosh / chime），无外部音频文件
+│  ├─ input.ts           键鼠输入
+│  └─ main.ts            装配 + 每帧驱动 + 调试参数
+├─ public/data/cloud.bin 400k×3 模型，12 MB（uint16 归一化位置 + uint8 颜色/明暗）
+├─ public/mediapipe/     手势 wasm + gesture_recognizer.task（离线用）
+├─ tools/
+│  ├─ pipeline.py        PLY → 对齐/重采样/Morton 排序 → cloud.bin
+│  ├─ export.py          base64+gzip 内联 → dist/index.html
+│  ├─ check_shot.py      截图数值体检 + ASCII 密度图
+│  ├─ dust_halo.py       尘埃光晕均匀度体检（24 扇区环形，CV/左右/上下）
+│  ├─ grid.py            任意截图 → 40×20 网格 ASCII 亮度图（看均匀雾还是亮斑）
+│  ├─ sweep_dust.py      批量 URL 参数扫描截图（改尘埃半径/点径/亮度）
+│  ├─ verify_m3.py       综合核验（序幕/结尾光晕 + 手势瞄准像素差 + HUD 读数）
+│  ├─ shoot.py           无头 Edge 取图 / dump-dom 封装
+│  ├─ test_handrules.mts / test_handaim.mts / test_show_endwait.mts  node 直跑的单测
+│  └─ contact_sheet.py   多张截图拼联系表
+└─ shots/                自检截图（不是交付物，本地产物不入库）
+```
+
+## 四、调参入口（都在 `src/config.ts`）
+
+| 组 | 关键字段 | 说明 |
+|---|---|---|
+| `SHOW` | `PROMPT_AT` `AUTO_ENTER` `HOLD` `TRANS` `END_*` | 演出节奏，与原 TD 版一一对应 |
+| `CAMERA` | `fitMul` `baseAzDeg` `targetLift` `travelAmp/Period` `aimYawDeg/aimRollDeg` | 三态取景、尘埃穿行幅度、手势瞄准幅度 |
+| `PARTICLES` | `sizePx` `dustPx` `dustRadius` `dustRadialPow` `dustBright` `burst` `aperture` `fogDensity` `nearDust` | 点径（屏幕像素）、尘埃球、爆散半径、景深与雾、近景尘埃密度 |
+| `POST` | `bloomStrength/Threshold` `exposure` | 光晕与曝光 |
+| `OVERLAY` / `TEXTS` | 字号、坐标、文案 | 文案改这里；版面按 1920×1080 设计稿坐标 |
+| `GESTURE` | `dwell` `minScore` `map` `aim` | 手势停留时长、置信度阈值、手势→状态映射、瞄准映射/死区/平滑 |
+
+**改点径**：`PARTICLES.sizePx`（屏幕像素，与距离无关，所以远景不会糊成一团白）。
+**改尘埃浓淡**：`dustPx`（主尘埃点径）+ `nearDust.count/brightness`（近景层，程序生成、不增文件体积）。
+**尘埃球为什么以相机为球心**：老版本尘埃球以模型中心为球心（半径 34 m），而序幕相机贴在球壳内侧，朝球心方向的光线路很长（亮），朝外方向几乎穿不出球壳（空），于是出现「一侧亮一侧空」。现在球心跟随相机（`particles.ts` 的 `uDustOrigin`），任意方向的光路都等于半径 → 360° 数学上均匀；代价是整团尘埃跟着镜头走、失去穿行视差（只剩 world 空间的 flow 漂移）。半径因此从 34 m 收到 **22 m**（直接决定路长→亮度，实测序幕/结尾环形亮度 ≈0.015–0.019，CV 从 0.74/0.82 降到 0.12）。
+**手势瞄准**：`CAMERA.aimYawDeg`（±26°）`aimRollDeg`（±7°）控制幅度，`GESTURE.aim.spanX/rollSpanDeg/deadzone/smoothTau` 控制「手移多远=满幅 / 倾多少度=满幅 / 中央死区 / 平滑迟钝」。
+**改聚合力度**：`SHOW.TRANS`（过渡时长，现 2.2s）+ `PARTICLES.burst`（爆散半径，现 16/14/11 米）。
+
+## 五、调试参数（URL 上拼）
+
+| 参数 | 作用 |
+|---|---|
+| `?nogesture` | 不启动摄像头（无摄像头环境） |
+| `?freeze=9` | 冻结演出到第 9 秒（截固定画面用） |
+| `?still=1` | 冻结相机漂移 |
+| `?state=0/1/2` | 直接强制某态 |
+| `?from=0&to=1&mprog=0.45` | 冻结在「0→1 过渡的 45%」，核验爆散/收束过程 |
+| `?ending&endinget=6` | 直接跳到结尾序列第 6 秒 |
+| `?debug` | 显示 fps/点数/相位/权重/取景距离 |
+| `?noparticles` `?nofx` | 逐层排查（不画粒子 / 不走后期） |
+| `?seek=12` `?paused` | 定位时间点 / 暂停 |
+| `?notext` | 隐藏文字层与 HUD（取纯净截图做像素统计用；HUD 文本仍在 DOM 里可 dump-dom 读） |
+| `?endwait=2` | 改写「遗址停留满多久进结尾」（秒），短时序核验 |
+| `?waitruins` | 直接落到「遗址 + 三态都看过」，配合 `?endwait=` 核验结尾等待 |
+| `?aim=0.8,-0.3` | 注入手势瞄准值（跳过平滑，截可复现画面） |
+| `?hide=field` / `?hide=near` | 分别隐藏主粒子 / 近景尘埃层，逐层排查亮度 |
+| `?dustr=22` `?dustpx=8` `?dustbright=0.55` `?dustpow=0.333` `?nearbright=0.4` | 不改代码直接调尘埃半径/点径/亮度/径向指数/近景亮度 |
+| `?pauseafter` | 配合 `?ending`：跳到结尾后保持暂停，方便取定格图 |
+
+## 六、已知限制与排查
+
+- **单文件体积 26.5 MB**：16.8 万粒点云只用 12 MB（压缩后 8.7 MB），大头是手势 wasm（14.9 MB 压到 4.2 MB）与手势模型（8.4 MB）。如果不需要手势，可以删掉 mediapipe 相关资源把文件降到 ~13 MB。
+- **手势不可用**：页面右下角会给出提示；通常是没摄像头 / 未授权 / 非 localhost。按 `1/2/3` 手动演。
+- **声音不响**：浏览器策略要求先点一下页面。
+- **字体**：默认走系统衬线（`Songti SC / SimSun / 微软雅黑` 回退链），跨机器字形会有差异；要绝对一致需内嵌字体（+5~8 MB）。
+- **比例**：内容是 1920×1080 舞台，超出部分等比留黑边（16:9 屏正好铺满）。
+- 本机无 Chrome，验证用 Edge（Chromium 内核，WebGL2 正常）。无头验证见 `tools/shoot.py`（需有权限启动浏览器；在受限沙箱里 Edge 会因命名管道被拒而启动失败）。
+- **结尾触发**：必须「三态都看过」并且「在遗址态停留满 30 秒」（`SHOW.END_WAIT`）；切换离开遗址会重新计时。
+
+## 七、与原 TD 版的对应关系
+
+| TD | 网页 |
+|---|---|
+| `piece/ctrl/state` 状态机 | `src/show.ts`（同一套常量与时间轴） |
+| `geo` + `geo_form` 两套 blendPOP | `src/particles.ts` 单 Points 的 morph（Morton 序保证点与点对应） |
+| `psmat` 点材质 + glow 链 | `particles.ts` 片元软圆 + `post.ts` 光晕 |
+| 文字 TOP（L_i*/L_s*/L_k*/L_hint） | `src/overlay.ts` + `TEXTS`（坐标沿用设计稿） |
+| keyboardinDAT 的 R / 1 / 2 / 3 | `src/input.ts` |
+| MediaPipe 手势（h1:Closed_Fist / Victory / Open_Palm） | `src/gesture.ts`（同一套三手势） |

@@ -1,0 +1,31 @@
+# 本仓库只收「网页版」需要的东西（web/）。以下都是本机保留、不入库的大件与产物。
+
+# ── 非网页部分（本机有，云端不需要）──
+NewProject/
+assets/
+_tdinspect/
+*.mp4
+
+# ── web 依赖与构建/自检产物 ──
+web/node_modules/
+web/shots/
+web/.edgeprofile/
+web/tools/.tmp/
+web/previews/
+web/tools/__pycache__/
+# 单文件构建时 vite 会把 public/ 复制进 dist/，与已内联的 dist/index.html 重复
+web/dist/data/
+web/dist/mediapipe/
+
+# ── web 本地实验脚本（一次性 patch/probe，不属于交付工程）──
+web/tools/_*.py
+web/tools/audit_overlay.py
+web/tools/audit_texts.py
+web/tools/check_text_bands.py
+web/tools/dust.py
+web/tools/explore.py
+web/tools/framing2.py
+web/tools/sizepx.py
+web/tools/sizepx2.py
+web/tools/probe3.py
+web/tools/probe_dust.py
