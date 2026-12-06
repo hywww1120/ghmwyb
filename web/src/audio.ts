@@ -21,7 +21,11 @@ export class AudioEngine {
 
   /** 必须由用户手势触发（浏览器自动播放策略） */
   async start(): Promise<void> {
-    if (this.started) return
+    if (this.started) {
+      // 浏览器可能把 ctx 挂起（自动播放策略）：已启动过也要再 resume 一次
+      if (this.ctx?.state === 'suspended') void this.ctx.resume()
+      return
+    }
     const Ctx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext

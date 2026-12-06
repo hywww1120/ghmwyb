@@ -79,6 +79,7 @@ async function boot(): Promise<void> {
   const gesture = new GestureInput(
     (idx) => {
       const wasEntered = show.entered
+      void audio.start()
       show.goTo(idx)
       if (wasEntered) audio.whoosh(1)
       else audio.swell()
