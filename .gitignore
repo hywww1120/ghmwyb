@@ -16,9 +16,11 @@ web/tools/__pycache__/
 # 单文件构建时 vite 会把 public/ 复制进 dist/，与已内联的 dist/index.html 重复
 web/dist/data/
 web/dist/mediapipe/
+web/dist/audio/
 
 # ── web 本地实验脚本（一次性 patch/probe，不属于交付工程）──
 web/tools/_*.py
+web/tools/_*.mjs
 web/tools/audit_overlay.py
 web/tools/audit_texts.py
 web/tools/check_text_bands.py

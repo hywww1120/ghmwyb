@@ -28,6 +28,12 @@ export async function loadCloudBuffer(): Promise<ArrayBuffer> {
   return (await fetchOk('data/cloud.bin')).arrayBuffer()
 }
 
+/** 背景音乐原始字节（m4a，交给 WebAudio decodeAudioData） */
+export async function loadMusicBuffer(): Promise<ArrayBuffer> {
+  if (INLINE.musicGz) return gunzip(b64ToBytes(INLINE.musicGz).buffer as ArrayBuffer)
+  return (await fetchOk('audio/bgm.m4a')).arrayBuffer()
+}
+
 export interface GestureAssets {
   wasmLoaderUrl: string
   wasmBinaryUrl: string

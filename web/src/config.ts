@@ -42,7 +42,14 @@ export const CAMERA = {
   baseAzDeg: { intact: 30, damaged: 34, ruins: 18 },
   fov: 46,
   /** 各状态取景距离系数（相对 bbox 拟合距离） */
-  fitMul: { dust: 0.4, intact: 0.92, damaged: 0.86, ruins: 0.78 },
+  fitMul: { dust: 0.4, intact: 0.92, damaged: 1.10, ruins: 0.78 },
+  /**
+   * 各状态取景目标点的抬起量系数（乘在 targetLift 上）。damaged 的 bbox 深 27.5 m，
+   * 34° 机位下最近的地面离相机只有约 11 m；抬起量给满时近处地面会被画面下沿切掉
+   * （宽屏 1890x985 尤其明显），降到 0.45 后下沿回到「内容完整在画内」的观感，
+   * 同时仍保留一部分仰视感（视线抬角约 12 度）。
+   */
+  liftMul: { intact: 1, damaged: 0.45, ruins: 1 },
   /** 视角仰角（度） */
   pitch: 6,
   /** 绕 Y 轴缓慢往返幅度（度）与周期（秒） */
@@ -158,6 +165,10 @@ export const AUDIO = {
   drone: 0.16,
   whoosh: 0.34,
   chime: 0.3,
+  /** 背景音乐音量（public/audio/bgm.m4a，循环播放；与音效共用 master，静音键一起生效） */
+  music: 0.3,
+  /** 背景音乐淡入时长（秒） */
+  musicFadeIn: 9,
 } as const
 
 /** 文字层排版（1920×1080 设计稿；缩放由 overlay 统一处理） */

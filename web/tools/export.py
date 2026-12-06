@@ -25,6 +25,7 @@ export interface InlineAssets {
   wasmLoaderGz?: string
   wasmBinaryGz?: string
   gestureModelGz?: string
+  musicGz?: string
 }
 
 export const INLINE: InlineAssets = {}
@@ -35,6 +36,7 @@ SOURCES = {
     "wasmLoaderGz": ROOT / "public/mediapipe/vision_wasm_internal.js",
     "wasmBinaryGz": ROOT / "public/mediapipe/vision_wasm_internal.wasm",
     "gestureModelGz": ROOT / "public/mediapipe/gesture_recognizer.task",
+    "musicGz": ROOT / "public/audio/bgm.m4a",
 }
 
 

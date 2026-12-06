@@ -103,6 +103,19 @@ async function boot(): Promise<void> {
   host.appendChild(debug)
   let showDebug = params.has('debug')
   if (NO_TEXT) debug.style.display = 'none'
+  // 音频状态兜底写进 data-audio：无头截图里 rAF 只跑几帧，改用 250ms 定时器落盘
+  if (showDebug) {
+    setInterval(() => {
+      document.documentElement.dataset.audio = JSON.stringify({
+        ctx: audio.contextState,
+        ready: audio.musicReady,
+        playing: audio.musicPlaying,
+        dur: Number(audio.musicDuration.toFixed(2)),
+        level: Number(audio.musicLevel.toFixed(4)),
+        err: audio.musicError,
+      })
+    }, 250)
+  }
 
   new Input({
     onAnyInput: () => {
@@ -243,6 +256,14 @@ async function boot(): Promise<void> {
   }
 
   rig.frozen = STILL
+  // 调试：把相机漂移冻结在某一时刻（?still&rigt=47.5），用于复现特定取景
+  if (params.has('rigt')) {
+    const rt = Number(params.get('rigt'))
+    if (Number.isFinite(rt)) {
+      rig.setTime(rt)
+      rig.frozen = true
+    }
+  }
 
   const clock = new THREE.Clock()
   let fpsAcc = 0

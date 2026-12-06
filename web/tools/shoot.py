@@ -34,6 +34,7 @@ def run(url: str, shot: Path | None = None, dom: Path | None = None, budget: int
         "--no-first-run",
         "--no-default-browser-check",
         "--hide-scrollbars",
+        "--autoplay-policy=no-user-gesture-required",
         f"--window-size={size}",
         f"--virtual-time-budget={budget}",
     ]
@@ -61,6 +62,7 @@ def main() -> int:
     url = argv[0]
     shot = dom = None
     budget = 12000
+    size = "1920,1080"
     report = "--report" in argv
     i = 1
     while i < len(argv):
@@ -71,11 +73,13 @@ def main() -> int:
             dom = (ROOT / argv[i + 1]).resolve(); i += 2
         elif a == "--budget":
             budget = int(argv[i + 1]); i += 2
+        elif a == "--size":
+            size = argv[i + 1]; i += 2
         else:
             i += 1
     if shot is None and dom is None:
         dom = ROOT / "shots" / "_dom.txt"
-    rc = run(url, shot=shot, dom=dom, budget=budget)
+    rc = run(url, shot=shot, dom=dom, budget=budget, size=size)
     print(f"rc={rc} shot={shot if shot is None else (str(shot) + ' ' + str(shot.stat().st_size if shot.exists() else 'MISSING'))} dom={dom}")
     if report and shot is not None and shot.exists():
         sys.path.insert(0, str(ROOT / "tools"))

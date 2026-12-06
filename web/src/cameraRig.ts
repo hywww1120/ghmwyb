@@ -60,6 +60,11 @@ export class CameraRig {
   private tanV = 0.4245
   private tanH = 0.7546
 
+  /** 调试：冻结到某一时刻的取景（配 ?rigt= 与 ?still 使用，保证截图可复现） */
+  setTime(t: number): void {
+    this.t = t
+  }
+
   /** 某模型"刚好装进画面"的距离 */
   private fitDistance(m: ModelMeta, fitMul: number, aspect: number): number {
     const tanV = Math.tan(THREE.MathUtils.degToRad(CAMERA.fov / 2))
@@ -95,7 +100,7 @@ export class CameraRig {
       dist += d * w
       eye += this.eyeHeight(m) * w
       baseAz += THREE.MathUtils.degToRad(CAMERA.baseAzDeg[fits[i]]) * w
-      lift += m.bboxSize[1] * CAMERA.targetLift * w
+      lift += m.bboxSize[1] * CAMERA.targetLift * CAMERA.liftMul[fits[i]] * w
       wsum += w
     }
 

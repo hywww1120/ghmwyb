@@ -7,7 +7,7 @@
 **网页工程与全部说明都在 [web/](web/)：**
 
 - 源码：[web/src/](web/src/)（Vite + three.js r187，无框架）
-- 单文件成品：[web/dist/index.html](web/dist/index.html)（约 26.5 MB，双击即可离线演示；摄像头手势需 localhost/https）
+- 单文件成品：[web/dist/index.html](web/dist/index.html)（约 28.2 MB，双击即可离线演示；摄像头手势需 localhost/https）
 - 完整文档（演示流程 / 代码地图 / 调参入口 / 调试参数 / 已知限制）：[web/README.md](web/README.md)
 
 ## 快速开始

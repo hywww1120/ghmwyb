@@ -1,10 +1,10 @@
 # 光华门 · 粒子记忆（网页版）
 
 把 TouchDesigner 版《光华门·粒子记忆》重做为浏览器装置：**满屏尘埃浮游 → 手势聚合 → 点云成形**，
-保留原来的叙事文案与演出节奏（序幕三行诗 / 三态 / 结尾三段），并加入镜头穿行、景深、体积雾、光晕与合成音效。
+保留原来的叙事文案与演出节奏（序幕三行诗 / 三态 / 结尾三段），并加入镜头穿行、景深、体积雾、光晕、合成音效与背景音乐。
 
 - 开发地址：`http://127.0.0.1:5273/`
-- 交付产物：`dist/index.html`（单文件，资源全内联，双击即可离线播放，约 26.5 MB）
+- 交付产物：`dist/index.html`（单文件，资源全内联，双击即可离线播放，约 28.2 MB）
 
 ## 一、跑起来
 
@@ -47,7 +47,7 @@ python tools/export.py                    # → dist/index.html
 | `←` / `→` | 手动推下一态 |
 
 > 手势需要**摄像头权限**：`localhost` 或 `https` 才能拿到 getUserMedia。没有摄像头时按 `1/2/3` 全流程照样可演。
-> 浏览器要求**先点一下页面**（或按任意键）才允许出声，所以声音从第一次交互开始。
+> 浏览器要求**先点一下页面**（或按任意键）才允许出声，所以声音从第一次交互开始。原有合成音效与背景音乐（`public/audio/bgm.m4a`）同时从这个时刻开始，背景音乐约 9 秒淡入后循环；`M` 静音对两者一起生效。
 
 ## 三、代码地图
 
@@ -65,11 +65,12 @@ web/
 │  ├─ overlay.ts         DOM 文字层（1920×1080 舞台等比缩放）
 │  ├─ gesture.ts         MediaPipe 手势（GPU 优先，失败回落 CPU）+ 手部瞄准平滑
 │  ├─ gestureRules.ts    手势→状态映射 / 手腕+中指根 → 瞄准量（纯函数，可单测）
-│  ├─ audio.ts           合成音效（drone / whoosh / chime），无外部音频文件
+│  ├─ audio.ts           合成音效（drone / whoosh / chime）+ 背景音乐（淡入、循环）
 │  ├─ input.ts           键鼠输入
 │  └─ main.ts            装配 + 每帧驱动 + 调试参数
 ├─ public/data/cloud.bin 400k×3 模型，12 MB（uint16 归一化位置 + uint8 颜色/明暗）
 ├─ public/mediapipe/     手势 wasm + gesture_recognizer.task（离线用）
+├─ public/audio/bgm.m4a  背景音乐（单文件导出时一并内联）
 ├─ tools/
 │  ├─ pipeline.py        PLY → 对齐/重采样/Morton 排序 → cloud.bin
 │  ├─ export.py          base64+gzip 内联 → dist/index.html
@@ -89,16 +90,18 @@ web/
 | 组 | 关键字段 | 说明 |
 |---|---|---|
 | `SHOW` | `PROMPT_AT` `AUTO_ENTER` `HOLD` `TRANS` `END_*` | 演出节奏，与原 TD 版一一对应 |
-| `CAMERA` | `fitMul` `baseAzDeg` `targetLift` `travelAmp/Period` `aimYawDeg/aimRollDeg` | 三态取景、尘埃穿行幅度、手势瞄准幅度 |
+| `CAMERA` | `fitMul` `liftMul` `baseAzDeg` `targetLift` `travelAmp/Period` `aimYawDeg/aimRollDeg` | 三态取景（`liftMul` 单独压低破损态的抬起量）、尘埃穿行幅度、手势瞄准幅度 |
 | `PARTICLES` | `sizePx` `dustPx` `dustRadius` `dustRadialPow` `dustBright` `burst` `aperture` `fogDensity` `nearDust` | 点径（屏幕像素）、尘埃球、爆散半径、景深与雾、近景尘埃密度 |
 | `POST` | `bloomStrength/Threshold` `exposure` | 光晕与曝光 |
 | `OVERLAY` / `TEXTS` | 字号、坐标、文案 | 文案改这里；版面按 1920×1080 设计稿坐标 |
 | `GESTURE` | `dwell` `minScore` `map` `aim` | 手势停留时长、置信度阈值、手势→状态映射、瞄准映射/死区/平滑 |
+| `AUDIO` | `master` `drone` `music` `musicFadeIn` | 总音量、环境低鸣、背景音乐音量与淡入秒数 |
 
 **改点径**：`PARTICLES.sizePx`（屏幕像素，与距离无关，所以远景不会糊成一团白）。
 **改尘埃浓淡**：`dustPx`（主尘埃点径）+ `nearDust.count/brightness`（近景层，程序生成、不增文件体积）。
 **尘埃球为什么以相机为球心**：老版本尘埃球以模型中心为球心（半径 34 m），而序幕相机贴在球壳内侧，朝球心方向的光线路很长（亮），朝外方向几乎穿不出球壳（空），于是出现「一侧亮一侧空」。现在球心跟随相机（`particles.ts` 的 `uDustOrigin`），任意方向的光路都等于半径 → 360° 数学上均匀；代价是整团尘埃跟着镜头走、失去穿行视差（只剩 world 空间的 flow 漂移）。半径因此从 34 m 收到 **22 m**（直接决定路长→亮度，实测序幕/结尾环形亮度 ≈0.015–0.019，CV 从 0.74/0.82 降到 0.12）。
 **手势瞄准**：`CAMERA.aimYawDeg`（±26°）`aimRollDeg`（±7°）控制幅度，`GESTURE.aim.spanX/rollSpanDeg/deadzone/smoothTau` 控制「手移多远=满幅 / 倾多少度=满幅 / 中央死区 / 平滑迟钝」。
+**破损态取景**：`CAMERA.fitMul.damaged`（1.10）+ `CAMERA.liftMul.damaged`（0.45）。破损模型的横向 43.8 m、进深 27.5 m，相机眼高又只有约 2.4 m；旧参数（0.86 / 1.0）下最近的地面/碎石被画面底边切掉，宽屏（用户常见 2.0 左右）更明显。单独压低这个态的抬起量并略微退远后，真实窗口（≈1.92 宽高比）下贴底边的点从 14.9% 降到约 0.4%、右下角从 99.9% 亮像素降到 0；其余两态 `liftMul` 仍为 1，构图不变。
 **改聚合力度**：`SHOW.TRANS`（过渡时长，现 2.2s）+ `PARTICLES.burst`（爆散半径，现 16/14/11 米）。
 
 ## 五、调试参数（URL 上拼）
@@ -109,6 +112,7 @@ web/
 | `?freeze=9` | 冻结演出到第 9 秒（截固定画面用） |
 | `?still=1` | 冻结相机漂移 |
 | `?state=0/1/2` | 直接强制某态 |
+| `?rigt=30` | 把相机漂移冻结在演出第 30 秒（复现任意时刻的取景，配合 `?still`） |
 | `?from=0&to=1&mprog=0.45` | 冻结在「0→1 过渡的 45%」，核验爆散/收束过程 |
 | `?ending&endinget=6` | 直接跳到结尾序列第 6 秒 |
 | `?debug` | 显示 fps/点数/相位/权重/取景距离 |
@@ -124,7 +128,8 @@ web/
 
 ## 六、已知限制与排查
 
-- **单文件体积 26.5 MB**：16.8 万粒点云只用 12 MB（压缩后 8.7 MB），大头是手势 wasm（14.9 MB 压到 4.2 MB）与手势模型（8.4 MB）。如果不需要手势，可以删掉 mediapipe 相关资源把文件降到 ~13 MB。
+- **单文件体积 28.2 MB**：16.8 万粒点云只用 12 MB（压缩后 8.7 MB），大头是手势 wasm（14.9 MB 压到 4.2 MB）与手势模型（8.4 MB），背景音乐 1.3 MB（内联后 +1.66 MB）。如果不需要手势，可以删掉 mediapipe 相关资源把文件降到 ~14 MB。
+- **背景音乐**：`public/audio/bgm.m4a`（3 分 29 秒，AAC）。浏览器策略要求先有一次交互才出声，所以音乐从第一次点击/按键开始，9 秒线性淡入到 `AUDIO.music`（0.3）后循环；`M` 静音与音效一起关。解码失败会在 console 里 `背景音乐加载失败` 并静默降级（音效照常）。
 - **手势不可用**：页面右下角会给出提示；通常是没摄像头 / 未授权 / 非 localhost。按 `1/2/3` 手动演。
 - **声音不响**：浏览器策略要求先点一下页面。
 - **字体**：默认走系统衬线（`Songti SC / SimSun / 微软雅黑` 回退链），跨机器字形会有差异；要绝对一致需内嵌字体（+5~8 MB）。

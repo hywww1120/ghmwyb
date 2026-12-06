@@ -7,4 +7,5 @@ export const INLINE: {
   wasmLoaderGz?: string
   wasmBinaryGz?: string
   gestureModelGz?: string
+  musicGz?: string
 } = {}

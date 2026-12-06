@@ -3,6 +3,7 @@
  * 低频 drone 铺底 + 聚合时的 whoosh + 落定时的 chime。
  */
 import { AUDIO } from './config'
+import { loadMusicBuffer } from './assets'
 
 export class AudioEngine {
   private ctx: AudioContext | null = null
@@ -11,6 +12,12 @@ export class AudioEngine {
   private noiseBuf: AudioBuffer | null = null
   private started = false
   muted = false
+  /** 背景音乐状态（?debug 时写进 data-audio，方便无头校验） */
+  musicReady = false
+  musicPlaying = false
+  musicDuration = 0
+  musicError: string | null = null
+  private musicGain: GainNode | null = null
 
   /** 必须由用户手势触发（浏览器自动播放策略） */
   async start(): Promise<void> {
@@ -66,7 +73,46 @@ export class AudioEngine {
     lfo.start()
 
     droneGain.gain.setTargetAtTime(AUDIO.drone, ctx.currentTime, 3.0)
+
+    // 背景音乐：解码 public/audio/bgm.m4a -> 循环 -> 淡入（走 master，静音键一起生效）
+    const musicGain = ctx.createGain()
+    musicGain.gain.value = 0
+    musicGain.connect(master)
+    this.musicGain = musicGain
+    void this.startMusic(ctx, musicGain)
+    if (ctx.state === 'suspended') void ctx.resume()
     this.started = true
+  }
+
+  /** 背景音乐当前增益（淡入过程可读，调试用） */
+  get musicLevel(): number {
+    return this.musicGain ? this.musicGain.gain.value : 0
+  }
+
+  get contextState(): string {
+    return this.ctx?.state ?? 'none'
+  }
+
+  /** 背景音乐：解码后循环播放，AUDIO.musicFadeIn 秒内从 0 淡到 AUDIO.music */
+  private async startMusic(ctx: AudioContext, gain: GainNode): Promise<void> {
+    try {
+      const bytes = await loadMusicBuffer()
+      const buffer = await ctx.decodeAudioData(bytes)
+      this.musicDuration = buffer.duration
+      this.musicReady = true
+      const src = ctx.createBufferSource()
+      src.buffer = buffer
+      src.loop = true
+      src.connect(gain)
+      const t0 = ctx.currentTime + 0.12
+      gain.gain.setValueAtTime(0.0001, t0)
+      gain.gain.linearRampToValueAtTime(AUDIO.music, t0 + AUDIO.musicFadeIn)
+      src.start(t0)
+      this.musicPlaying = true
+    } catch (err) {
+      this.musicError = err instanceof Error ? err.message : String(err)
+      console.warn('背景音乐加载失败', err)
+    }
   }
 
   setMuted(m: boolean): void {
