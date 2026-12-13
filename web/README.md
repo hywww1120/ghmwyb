@@ -1,7 +1,7 @@
 # 光华门 · 粒子记忆（网页版）
 
 把 TouchDesigner 版《光华门·粒子记忆》重做为浏览器装置：**满屏尘埃浮游 → 手势聚合 → 点云成形**，
-保留原来的叙事文案与演出节奏（序幕三行诗 / 三态 / 结尾三段），并加入镜头穿行、景深、体积雾、光晕、合成音效与背景音乐。
+保留原来的叙事节奏（序幕四行 / 三态正文 / 结尾三行），并加入镜头穿行、景深、体积雾、光晕、合成音效与背景音乐。
 
 - 开发地址：`http://127.0.0.1:5273/`
 - 交付产物：`dist/index.html`（单文件，资源全内联，双击即可离线播放，约 28.2 MB）
@@ -30,7 +30,7 @@ python tools/export.py                    # → dist/index.html
 
 ## 二、怎么演示
 
-打开页面后自动播放序幕（黑底白字逐行淡入，7.4 秒后出现「伸手，进入」）。
+打开页面后自动播放序幕（黑底白字四行逐行淡入，7.4 秒后出现「伸手，进入」）。
 
 | 操作 | 效果 |
 |---|---|
@@ -93,7 +93,7 @@ web/
 | `CAMERA` | `fitMul` `liftMul` `baseAzDeg` `targetLift` `travelAmp/Period` `aimYawDeg/aimRollDeg` | 三态取景（`liftMul` 单独压低破损态的抬起量）、尘埃穿行幅度、手势瞄准幅度 |
 | `PARTICLES` | `sizePx` `dustPx` `dustRadius` `dustRadialPow` `dustBright` `burst` `aperture` `fogDensity` `nearDust` | 点径（屏幕像素）、尘埃球、爆散半径、景深与雾、近景尘埃密度 |
 | `POST` | `bloomStrength/Threshold` `exposure` | 光晕与曝光 |
-| `OVERLAY` / `TEXTS` | 字号、坐标、文案 | 文案改这里；版面按 1920×1080 设计稿坐标 |
+| `OVERLAY` / `TEXTS` | 字号、坐标、文案 | 文案改这里；版面按 1920×1080 设计稿坐标。序幕行数由 `TEXTS.intro` 长度决定（`SHOW.INTRO_LINES` 同步给每行的出现时间） |
 | `GESTURE` | `dwell` `minScore` `map` `aim` | 手势停留时长、置信度阈值、手势→状态映射、瞄准映射/死区/平滑 |
 | `AUDIO` | `master` `drone` `music` `musicFadeIn` | 总音量、环境低鸣、背景音乐音量与淡入秒数 |
 
@@ -103,6 +103,7 @@ web/
 **手势瞄准**：`CAMERA.aimYawDeg`（±26°）`aimRollDeg`（±7°）控制幅度，`GESTURE.aim.spanX/rollSpanDeg/deadzone/smoothTau` 控制「手移多远=满幅 / 倾多少度=满幅 / 中央死区 / 平滑迟钝」。
 **破损态取景**：`CAMERA.fitMul.damaged`（1.10）+ `CAMERA.liftMul.damaged`（0.45）。破损模型的横向 43.8 m、进深 27.5 m，相机眼高又只有约 2.4 m；旧参数（0.86 / 1.0）下最近的地面/碎石被画面底边切掉，宽屏（用户常见 2.0 左右）更明显。单独压低这个态的抬起量并略微退远后，真实窗口（≈1.92 宽高比）下贴底边的点从 14.9% 降到约 0.4%、右下角从 99.9% 亮像素降到 0；其余两态 `liftMul` 仍为 1，构图不变。
 **改聚合力度**：`SHOW.TRANS`（过渡时长，现 2.2s）+ `PARTICLES.burst`（爆散半径，现 16/14/11 米）。
+**正文位置**：三态正文在左上（`TEXTS.layout.caption.x/top`，三态共用一个顶边）。原先放在左下，但原貌/破损态左下角正好是最亮的点云（墙面与近处碎石），白字压不住；试过压暗角（CSS 渐变在无头的合成层上不稳定）后改为把正文放到左上黑底区，任何态都清晰。行数不同的三段用 `top` 对齐，切态时位置不跳。
 
 ## 五、调试参数（URL 上拼）
 

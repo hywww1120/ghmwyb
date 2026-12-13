@@ -58,7 +58,7 @@ export class Show {
   private endingT = 0
   private ended = false
   private captionAlpha = [0, 0, 0]
-  private introAlpha = [0, 0, 0]
+  private introAlpha: number[] = SHOW.INTRO_LINES.map(() => 0)
   private promptAlpha = 0
   private endingAlpha = [0, 0, 0]
   private hintAlpha = 0
@@ -87,7 +87,7 @@ export class Show {
     this.endingT = 0
     this.ended = false
     this.captionAlpha = [0, 0, 0]
-    this.introAlpha = [0, 0, 0]
+    this.introAlpha = SHOW.INTRO_LINES.map(() => 0)
     this.promptAlpha = 0
     this.endingAlpha = [0, 0, 0]
     this.hintAlpha = 0
@@ -132,7 +132,7 @@ export class Show {
     this.blackout = this.ended ? 0 : 1 - smooth((t - 0.15) / 1.4)
 
     // 序幕文字
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < SHOW.INTRO_LINES.length; i++) {
       const [start, fade] = SHOW.INTRO_LINES[i]
       const on = smooth((t - start) / fade)
       this.introAlpha[i] = this.entered ? this.introAlpha[i] * (1 - smooth((t - this.enterT) / 0.6)) : on

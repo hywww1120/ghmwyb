@@ -78,11 +78,16 @@ export class Overlay {
     })
     this.prompt = mk(TEXTS.prompt, base(L.prompt.size, OVERLAY.weightBody), L.prompt.x, L.prompt.y)
 
+
     TEXTS.caption.forEach((text) => {
       const st = base(L.caption.size, OVERLAY.weightBody)
       st.whiteSpace = 'pre-line'
       st.lineHeight = `${L.caption.line / L.caption.size}`
-      this.caption.push(mk(text, st, L.caption.x, L.caption.y))
+      st.textShadow = '0 0 34px rgba(0,0,0,1), 0 0 18px rgba(0,0,0,0.98), 0 0 6px rgba(0,0,0,0.9), 0 0 16px rgba(226,232,255,0.14)'
+      const item = mk(text, st, L.caption.x)
+      // 三态正文行数不同，用 top 对齐保证左上角位置一致
+      item.el.style.top = `${L.caption.top}px`
+      this.caption.push(item)
     })
 
     TEXTS.ending.forEach((line, i) => {
@@ -128,9 +133,12 @@ export class Overlay {
 
     for (let i = 0; i < this.intro.length; i++) set(this.intro[i], f.intro[i])
     set(this.prompt, f.prompt)
+    let captionA = 0
     for (let i = 0; i < this.caption.length; i++) {
       // 三态正文共用同一位置；只有当前状态那一段淡入
-      set(this.caption[i], f.caption[i] * captionAmp)
+      const a = f.caption[i] * captionAmp
+      captionA = Math.max(captionA, f.caption[i])
+      set(this.caption[i], a)
     }
     for (let i = 0; i < this.ending.length; i++) set(this.ending[i], f.ending[i])
     set(this.hint, f.hint * hintAmp)
