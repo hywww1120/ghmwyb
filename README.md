@@ -7,7 +7,8 @@
 **网页工程与全部说明都在 [web/](web/)：**
 
 - 源码：[web/src/](web/src/)（Vite + three.js r187，无框架）
-- 单文件成品：[web/dist/index.html](web/dist/index.html)（约 28.2 MB，双击即可离线演示；摄像头手势需 localhost/https）
+- 网站版（部署用）：`cd web && npm install && npm run build` → `web/dist/`（多文件、每文件 < 25 MiB，可部署 Cloudflare）
+- 单文件版（离线用）：`cd web && python tools/export.py` → `web/dist-single/index.html`（约 28.2 MB，双击即可离线演示；摄像头手势需 localhost/https；不要上传 Cloudflare，超 25 MiB 上限）
 - 完整文档（演示流程 / 代码地图 / 调参入口 / 调试参数 / 已知限制）：[web/README.md](web/README.md)
 
 ## 快速开始
@@ -16,7 +17,8 @@
 cd web
 npm install
 npm run dev            # http://127.0.0.1:5273 开发预览
-python tools/export.py # 重新生成 dist/index.html 单文件
+python tools/export.py # 重新生成 dist-single/index.html 单文件（离线用）
+npm run build          # 重新生成 dist/ 网站版（部署用）
 ```
 
 ## 仓库内容

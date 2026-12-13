@@ -1,0 +1,16 @@
+// Cloudflare Workers（静态资源）部署配置。
+//
+// 部署方式：Workers Builds 连接本仓库后
+//   Root directory : （留空，即仓库根）
+//   Build command  : cd web && npm ci && npm run build
+//   Deploy command : npx wrangler deploy
+// 构建产物在 web/dist（多文件，单文件均 < 25 MiB），由本文件的 assets.directory 指定。
+// 注意：单文件离线版（tools/export.py → dist-single/index.html）约 28 MB，
+// 超过 Cloudflare 单文件 25 MiB 上限，不能作为部署产物。
+{
+  "name": "ghm",
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    "directory": "./web/dist"
+  }
+}

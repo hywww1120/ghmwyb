@@ -68,10 +68,10 @@ def main() -> int:
         inline_ts.write_text("\n".join(chunks), encoding="utf-8")
         print(f"  {inline_ts.relative_to(ROOT)} {inline_ts.stat().st_size/1e6:.2f} MB")
 
-        print("[3/3] vite build --mode single")
+        print("[3/3] vite build --mode single --outDir dist-single")
         t0 = time.time()
         proc = subprocess.run(
-            ["npx", "vite", "build", "--mode", "single"],
+            ["npx", "vite", "build", "--mode", "single", "--outDir", "dist-single"],
             cwd=ROOT,
             shell=True,
             capture_output=True,
@@ -85,10 +85,10 @@ def main() -> int:
             return proc.returncode
         print(f"  用时 {time.time()-t0:.1f}s")
 
-        dist = ROOT / "dist"
+        dist = ROOT / "dist-single"
         html = sorted(dist.glob("*.html"))
         if not html:
-            print("  找不到 dist/*.html", file=sys.stderr)
+            print("  找不到 dist-single/*.html", file=sys.stderr)
             return 1
         for f in html:
             print(f"  产物 {f.name} {f.stat().st_size/1e6:.2f} MB")

@@ -4,7 +4,9 @@
 保留原来的叙事节奏（序幕四行 / 三态正文 / 结尾三行），并加入镜头穿行、景深、体积雾、光晕、合成音效与背景音乐。
 
 - 开发地址：`http://127.0.0.1:5273/`
-- 交付产物：`dist/index.html`（单文件，资源全内联，双击即可离线播放，约 28.2 MB）
+- 交付产物有两种：
+  - **网站版**（部署用）：`npm run build` → `dist/` 多文件站点（`index.html` 约 0.4 KB，资源按文件分开，最大文件 `mediapipe/vision_wasm_internal.wasm` 14.2 MB < 25 MiB）。适合 Cloudflare Pages / Workers、任意静态托管。
+  - **单文件版**（离线用）：`python tools/export.py` → `dist-single/index.html`，资源全内联、约 28.2 MB、双击即可播放；**不能用于 Cloudflare**（单文件超过 25 MiB 上限）。
 
 ## 一、跑起来
 
@@ -25,7 +27,7 @@ python tools/pipeline.py --stage all      # 对齐 + 预览图 + 打包 public/d
 生成带内联资源的单文件（每次改完代码/资源都要重跑，否则 `dist/index.html` 是旧的）：
 
 ```bash
-python tools/export.py                    # → dist/index.html
+python tools/export.py                    # → dist-single/index.html（单文件离线版）
 ```
 
 ## 二、怎么演示
@@ -50,6 +52,35 @@ python tools/export.py                    # → dist/index.html
 
 > 手势需要**摄像头权限**：`localhost` 或 `https` 才能拿到 getUserMedia。没有摄像头时按 `1/2/3` 全流程照样可演。
 > 浏览器要求**先点一下页面**（或按任意键）才允许出声，所以声音从第一次交互开始。原有合成音效与背景音乐（`public/audio/bgm.m4a`）同时从这个时刻开始，背景音乐约 9 秒淡入后循环；`M` 静音对两者一起生效。
+
+## 二·五、部署到 Cloudflare
+
+Cloudflare 对**单个静态资源文件限制 25 MiB**（[Pages limits](https://developers.cloudflare.com/pages/platform/limits/)），所以**不要**上传单文件版 `dist-single/index.html`（28.2 MB，会报 `Asset too large`）。用多文件站点 `dist/`：
+
+```bash
+cd web
+npm ci && npm run build        # → dist/：index.html 0.4 KB + assets/ + data/ + mediapipe/ + audio/
+```
+
+**方案 A：Workers（仓库根有 `wrangler.jsonc`，assets 指向 `web/dist`）**
+
+Workers & Pages → 项目 → 设置 → 构建：
+
+| 设置项 | 值 |
+|---|---|
+| Root directory / 根目录 | 留空（仓库根） |
+| Build command / 构建命令 | `cd web && npm ci && npm run build` |
+| Deploy command / 部署命令 | `npx wrangler deploy` |
+
+**方案 B：Pages（Git 集成）**
+
+| 设置项 | 值 |
+|---|---|
+| Root directory | `web` |
+| Build command | `npm ci && npm run build` |
+| Build output directory | `dist` |
+
+**方案 C：直接上传**：`cd web && npx vite build --outDir dist-web`，把 `web/dist-web/`（9 个文件，最大 14.2 MB）整个拖进 Pages 的 Upload assets。
 
 ## 三、代码地图
 
@@ -76,7 +107,7 @@ web/
 ├─ public/audio/bgm.m4a  背景音乐（单文件导出时一并内联）
 ├─ tools/
 │  ├─ pipeline.py        PLY → 对齐/重采样/Morton 排序 → cloud.bin
-│  ├─ export.py          base64+gzip 内联 → dist/index.html
+│  ├─ export.py          base64+gzip 内联 → dist-single/index.html（离线单文件版）
 │  ├─ check_shot.py      截图数值体检 + ASCII 密度图
 │  ├─ dust_halo.py       尘埃光晕均匀度体检（24 扇区环形，CV/左右/上下）
 │  ├─ grid.py            任意截图 → 40×20 网格 ASCII 亮度图（看均匀雾还是亮斑）
@@ -137,7 +168,7 @@ web/
 
 ## 六、已知限制与排查
 
-- **单文件体积 28.2 MB**：16.8 万粒点云只用 12 MB（压缩后 8.7 MB），大头是手势 wasm（14.9 MB 压到 4.2 MB）与手势模型（8.4 MB），背景音乐 1.3 MB（内联后 +1.66 MB）。如果不需要手势，可以删掉 mediapipe 相关资源把文件降到 ~14 MB。
+- **单文件版 28.2 MB，超过 Cloudflare 单文件 25 MiB 上限**：Cloudflare Pages / Workers 静态资源要求单个文件 ≤ 25 MiB，`dist-single/index.html` 会被拒绝（`Asset too large`）。部署请用 `npm run build` 的多文件产物 `dist/`（每文件都远小于 25 MiB），见「部署到 Cloudflare」。单文件版的体积构成：16.8 万粒点云只用 12 MB（压缩后 8.7 MB），大头是手势 wasm（14.9 MB 压到 4.2 MB）与手势模型（8.4 MB），背景音乐 1.3 MB（内联后 +1.66 MB）。如果不需要手势，可以删掉 mediapipe 相关资源把文件降到 ~14 MB。
 - **背景音乐**：`public/audio/bgm.m4a`（3 分 29 秒，AAC）。浏览器策略要求先有一次交互才出声，所以音乐从第一次点击/按键开始，9 秒线性淡入到 `AUDIO.music`（0.42）后循环；`M` 静音与音效一起关。合成音效整体调低（drone 0.12 / whoosh 0.20 / chime 0.17 / swell 0.13），让背景音乐更突出；解码失败会在 console 里 `背景音乐加载失败` 并静默降级（音效照常）。
 - **手势不可用**：页面右下角会给出提示；通常是没摄像头 / 未授权 / 非 localhost。按 `1/2/3` 手动演。
 - **声音不响**：浏览器策略要求先点一下页面。

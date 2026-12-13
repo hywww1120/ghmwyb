@@ -13,10 +13,10 @@ web/.edgeprofile/
 web/tools/.tmp/
 web/previews/
 web/tools/__pycache__/
-# 单文件构建时 vite 会把 public/ 复制进 dist/，与已内联的 dist/index.html 重复
-web/dist/data/
-web/dist/mediapipe/
-web/dist/audio/
+# 构建产物：dist/ 是网站版（多文件，Cloudflare 部署用），dist-single/ 是离线单文件版
+web/dist/
+web/dist-single/
+web/dist-web/
 
 # ── web 本地实验脚本（一次性 patch/probe，不属于交付工程）──
 web/tools/_*.py
