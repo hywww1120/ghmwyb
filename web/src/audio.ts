@@ -185,7 +185,7 @@ export class AudioEngine {
     osc.frequency.exponentialRampToValueAtTime(44, now + 2.4)
     const g = ctx.createGain()
     g.gain.setValueAtTime(0.0001, now)
-    g.gain.exponentialRampToValueAtTime(0.22, now + 0.35)
+    g.gain.exponentialRampToValueAtTime(AUDIO.swell, now + 0.35)
     g.gain.exponentialRampToValueAtTime(0.0001, now + 3.0)
     osc.connect(g)
     g.connect(master)

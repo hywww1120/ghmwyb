@@ -62,21 +62,43 @@ export class Overlay {
       opacity: '0',
     })
 
-    const mk = (text: string, style: Partial<CSSStyleDeclaration>, left?: number, bottom?: number, right?: number): TextEl => {
+    const mk = (
+      text: string,
+      style: Partial<CSSStyleDeclaration>,
+      left?: number,
+      bottom?: number,
+      right?: number,
+      width?: number,
+      align?: string,
+    ): TextEl => {
       const el = document.createElement('div')
       Object.assign(el.style, style)
       el.textContent = text
       if (left !== undefined) el.style.left = `${left}px`
       if (bottom !== undefined) el.style.bottom = `${bottom}px`
       if (right !== undefined) el.style.right = `${right}px`
+      if (width !== undefined) {
+        el.style.width = `${width}px`
+        el.style.textAlign = align ?? 'left'
+      }
       this.stage.appendChild(el)
       return { el, alpha: 0 }
     }
 
     TEXTS.intro.forEach((line, i) => {
-      this.intro.push(mk(line, base(L.intro.size, OVERLAY.weightTitle), L.intro.x, L.intro.y[i]))
+      this.intro.push(
+        mk(line, base(L.intro.size, OVERLAY.weightTitle), L.intro.x, L.intro.y[i], undefined, L.intro.width, L.intro.align),
+      )
     })
-    this.prompt = mk(TEXTS.prompt, base(L.prompt.size, OVERLAY.weightBody), L.prompt.x, L.prompt.y)
+    this.prompt = mk(
+      TEXTS.prompt,
+      base(L.prompt.size, OVERLAY.weightBody),
+      L.prompt.x,
+      L.prompt.y,
+      undefined,
+      L.prompt.width,
+      L.prompt.align,
+    )
 
 
     TEXTS.caption.forEach((text) => {
@@ -84,10 +106,8 @@ export class Overlay {
       st.whiteSpace = 'pre-line'
       st.lineHeight = `${L.caption.line / L.caption.size}`
       st.textShadow = '0 0 34px rgba(0,0,0,1), 0 0 18px rgba(0,0,0,0.98), 0 0 6px rgba(0,0,0,0.9), 0 0 16px rgba(226,232,255,0.14)'
-      const item = mk(text, st, L.caption.x)
-      // 三态正文行数不同，用 top 对齐保证左上角位置一致
-      item.el.style.top = `${L.caption.top}px`
-      this.caption.push(item)
+      // 三态正文共用左下角位置（设计稿原位置）
+      this.caption.push(mk(text, st, L.caption.x, L.caption.y))
     })
 
     TEXTS.ending.forEach((line, i) => {

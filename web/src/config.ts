@@ -163,11 +163,16 @@ export const GESTURE = {
 
 export const AUDIO = {
   master: 0.55,
-  drone: 0.16,
-  whoosh: 0.34,
-  chime: 0.3,
+  /** 环境低鸣（铺底 drone）音量 */
+  drone: 0.12,
+  /** 聚合气流声峰值 */
+  whoosh: 0.2,
+  /** 落定清音峰值 */
+  chime: 0.17,
+  /** 进入 / 重播时的低频涌起峰值 */
+  swell: 0.13,
   /** 背景音乐音量（public/audio/bgm.m4a，循环播放；与音效共用 master，静音键一起生效） */
-  music: 0.3,
+  music: 0.42,
   /** 背景音乐淡入时长（秒） */
   musicFadeIn: 9,
 } as const
@@ -203,9 +208,9 @@ export const TEXTS = {
   ending: ['1937 — 1958 — 今天。', '一座城门的三种时间。', '记忆让它在粒子中重建。'],
   /** 设计稿坐标（1920×1080），left/bottom 像素 */
   layout: {
-    intro: { x: 640, y: [630, 555, 480, 405], size: 39 },
-    prompt: { x: 850, y: 360, size: 33 },
-    caption: { x: 99, top: 60, size: 30, line: 45 },
+    intro: { x: 0, y: [630, 555, 480, 405], width: 1920, align: 'center', size: 39 },
+    prompt: { x: 0, y: 288, width: 1920, align: 'center', size: 33 },
+    caption: { x: 99, y: 62, size: 30, line: 45 },
     hint: { x: 1821, y: 74, size: 26 },
     ending: { x: 693, y: [630, 555, 480], size: 39 },
   },
