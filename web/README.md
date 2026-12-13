@@ -44,6 +44,8 @@ python tools/export.py                    # → dist/index.html
 | `R` / `空格` | 从头重播 |
 | `F` | 全屏 · `M` 静音 · `G` 开关手势 · `P` 暂停 · `H` 隐藏文字 · `D` 调试信息 |
 | **手掌横向移动 / 手腕朝中指根方向倾斜** | 镜头小幅偏航（±26°）/ 小幅滚转（±7°），跟着手走，松手回中 |
+| **手掌靠近 / 远离摄像头** | 镜头推近 / 拉远最多 ±10%：手往前伸像贴近城墙，收手退开 |
+| **切到任意一态（形变刚收完那一刻）** | 「余韵」：镜头轻轻推近约 4.5%（0.42 s 起、2.6 s 落），环境低鸣同时低通收紧到约 120 Hz 再放开 |
 | `←` / `→` | 手动推下一态 |
 
 > 手势需要**摄像头权限**：`localhost` 或 `https` 才能拿到 getUserMedia。没有摄像头时按 `1/2/3` 全流程照样可演。
@@ -62,10 +64,11 @@ web/
 │  ├─ scene.ts           渲染器 / 相机 / 帧循环外壳
 │  ├─ cameraRig.ts       按三态权重取景 + 环绕/呼吸/手持噪声 + 尘埃阶段穿行
 │  ├─ show.ts            演出状态机（序幕 / 三态 / 结尾 / 循环），对应原 ctrl/state
+│  ├─ cutPulse.ts        切态余韵包络（形变落定后的轻推 + 低通收紧，纯函数可单测）
 │  ├─ overlay.ts         DOM 文字层（1920×1080 舞台等比缩放）
 │  ├─ gesture.ts         MediaPipe 手势（GPU 优先，失败回落 CPU）+ 手部瞄准平滑
 │  ├─ gestureRules.ts    手势→状态映射 / 手腕+中指根 → 瞄准量（纯函数，可单测）
-│  ├─ audio.ts           合成音效（drone / whoosh / chime）+ 背景音乐（淡入、循环）
+│  ├─ audio.ts           合成音效（drone / whoosh / chime）+ 背景音乐（淡入、循环）+ 余韵低通
 │  ├─ input.ts           键鼠输入
 │  └─ main.ts            装配 + 每帧驱动 + 调试参数
 ├─ public/data/cloud.bin 400k×3 模型，12 MB（uint16 归一化位置 + uint8 颜色/明暗）
@@ -81,6 +84,7 @@ web/
 │  ├─ verify_m3.py       综合核验（序幕/结尾光晕 + 手势瞄准像素差 + HUD 读数）
 │  ├─ shoot.py           无头 Edge 取图 / dump-dom 封装
 │  ├─ test_handrules.mts / test_handaim.mts / test_show_endwait.mts  node 直跑的单测
+│  ├─ test_cutpulse.mts / test_handdepth.mts  切态余韵包络 / 手掌深度映射的单测
 │  └─ contact_sheet.py   多张截图拼联系表
 └─ shots/                自检截图（不是交付物，本地产物不入库）
 ```
@@ -89,19 +93,21 @@ web/
 
 | 组 | 关键字段 | 说明 |
 |---|---|---|
-| `SHOW` | `PROMPT_AT` `AUTO_ENTER` `HOLD` `TRANS` `END_*` | 演出节奏，与原 TD 版一一对应 |
-| `CAMERA` | `fitMul` `liftMul` `baseAzDeg` `targetLift` `travelAmp/Period` `aimYawDeg/aimRollDeg` | 三态取景（`liftMul` 单独压低破损态的抬起量）、尘埃穿行幅度、手势瞄准幅度 |
+| `SHOW` | `PROMPT_AT` `AUTO_ENTER` `HOLD` `TRANS` `END_*` `cut` | 演出节奏，与原 TD 版一一对应；`cut.rise/fall` 是切态余韵的起/落秒数 |
+| `CAMERA` | `fitMul` `liftMul` `baseAzDeg` `targetLift` `travelAmp/Period` `aimYawDeg/aimRollDeg` `aimDepth` `cutPush` | 三态取景（`liftMul` 单独压低破损态的抬起量）、尘埃穿行幅度、手势瞄准幅度、手掌深度推拉幅度（`aimDepth`）、切态轻推幅度（`cutPush`） |
 | `PARTICLES` | `sizePx` `dustPx` `dustRadius` `dustRadialPow` `dustBright` `burst` `aperture` `fogDensity` `nearDust` | 点径（屏幕像素）、尘埃球、爆散半径、景深与雾、近景尘埃密度 |
 | `POST` | `bloomStrength/Threshold` `exposure` | 光晕与曝光 |
 | `OVERLAY` / `TEXTS` | 字号、坐标、文案 | 文案改这里；版面按 1920×1080 设计稿坐标。序幕行数由 `TEXTS.intro` 长度决定（`SHOW.INTRO_LINES` 同步给每行的出现时间） |
-| `GESTURE` | `dwell` `minScore` `map` `aim` | 手势停留时长、置信度阈值、手势→状态映射、瞄准映射/死区/平滑 |
-| `AUDIO` | `master` `drone` `whoosh` `chime` `swell` `music` `musicFadeIn` | 总音量、环境低鸣、三种合成音效峰值、背景音乐音量与淡入秒数 |
+| `GESTURE` | `dwell` `minScore` `map` `aim` `depth` | 手势停留时长、置信度阈值、手势→状态映射、瞄准映射/死区/平滑、手掌远近映射（`depth.range` 满幅所需相对变化、`adaptTau` 常态自校准） |
+| `AUDIO` | `master` `drone` `whoosh` `chime` `swell` `music` `musicFadeIn` `cutDip` | 总音量、环境低鸣、三种合成音效峰值、背景音乐音量与淡入秒数、切态余韵的低通下沉幅度 |
 
 **改点径**：`PARTICLES.sizePx`（屏幕像素，与距离无关，所以远景不会糊成一团白）。
 **改尘埃浓淡**：`dustPx`（主尘埃点径）+ `nearDust.count/brightness`（近景层，程序生成、不增文件体积）。
 **尘埃球为什么以相机为球心**：老版本尘埃球以模型中心为球心（半径 34 m），而序幕相机贴在球壳内侧，朝球心方向的光线路很长（亮），朝外方向几乎穿不出球壳（空），于是出现「一侧亮一侧空」。现在球心跟随相机（`particles.ts` 的 `uDustOrigin`），任意方向的光路都等于半径 → 360° 数学上均匀；代价是整团尘埃跟着镜头走、失去穿行视差（只剩 world 空间的 flow 漂移）。半径因此从 34 m 收到 **22 m**（直接决定路长→亮度，实测序幕/结尾环形亮度 ≈0.015–0.019，CV 从 0.74/0.82 降到 0.12）。
 **手势瞄准**：`CAMERA.aimYawDeg`（±26°）`aimRollDeg`（±7°）控制幅度，`GESTURE.aim.spanX/rollSpanDeg/deadzone/smoothTau` 控制「手移多远=满幅 / 倾多少度=满幅 / 中央死区 / 平滑迟钝」。
 **破损态取景**：`CAMERA.fitMul.damaged`（1.10）+ `CAMERA.liftMul.damaged`（0.45）。破损模型的横向 43.8 m、进深 27.5 m，相机眼高又只有约 2.4 m；旧参数（0.86 / 1.0）下最近的地面/碎石被画面底边切掉，宽屏（用户常见 2.0 左右）更明显。单独压低这个态的抬起量并略微退远后，真实窗口（≈1.92 宽高比）下贴底边的点从 14.9% 降到约 0.4%、右下角从 99.9% 亮像素降到 0；其余两态 `liftMul` 仍为 1，构图不变。
+**切态余韵**：`SHOW.cut { rise: 0.42, fall: 2.6 }` 是包络的起落秒数，`CAMERA.cutPush`（0.045）是镜头轻推幅度，`AUDIO.cutDip`（0.62）决定环境低鸣从 320 Hz 收紧到约 121.6 Hz 再放开。想更克制就把 `cutPush` 调到 0.02~0.03。
+**手掌深度**：手掌张开时，手腕到中指根的距离（span）相对「你这只手伸到画面的常态距离」变化 ±26% 即满幅（`GESTURE.depth.range`，常态值在保持手势时自动校准，`adaptTau` 5 s），满幅映射到 `CAMERA.aimDepth`（0.1）的推近/拉远 ±10%。
 **改聚合力度**：`SHOW.TRANS`（过渡时长，现 2.2s）+ `PARTICLES.burst`（爆散半径，现 16/14/11 米）。
 **文字版面**：序幕四行与「伸手，进入」居中（`TEXTS.layout.intro.x = 0` + `width = 1920` + `align = 'center'`）；三态正文按设计稿放在**左下角**（`layout.caption.x = 99, y = 62`）。原貌/破损态左下角正好是亮部点云，正文加了较重的暗色描边（`overlay.ts` 里 caption 的 `textShadow`）保证可读；行数不同的三段共用同一个底边，切态时底边对齐、顶边自然参差。
 
@@ -123,6 +129,8 @@ web/
 | `?endwait=2` | 改写「遗址停留满多久进结尾」（秒），短时序核验 |
 | `?waitruins` | 直接落到「遗址 + 三态都看过」，配合 `?endwait=` 核验结尾等待 |
 | `?aim=0.8,-0.3` | 注入手势瞄准值（跳过平滑，截可复现画面） |
+| `?aimdepth=1` | 注入手掌远近（+1 最近 / −1 最远），核验镜头推拉 |
+| `?cut=0.42` | 注入「切态落定后第几秒」的余韵包络（0.42 是峰值），核验轻推与低通收紧 |
 | `?hide=field` / `?hide=near` | 分别隐藏主粒子 / 近景尘埃层，逐层排查亮度 |
 | `?dustr=22` `?dustpx=8` `?dustbright=0.55` `?dustpow=0.333` `?nearbright=0.4` | 不改代码直接调尘埃半径/点径/亮度/径向指数/近景亮度 |
 | `?pauseafter` | 配合 `?ending`：跳到结尾后保持暂停，方便取定格图 |

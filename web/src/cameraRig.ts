@@ -33,9 +33,12 @@ export class CameraRig {
    * x = 手在画面里的横向位置（右正）→ 相机绕目标偏航；y = 手腕→中指根的滚转 → 相机滚转。
    */
   readonly aim = new THREE.Vector2()
-  /** 上一帧实际生效的手势偏航 / 滚转（弧度，已乘 assemble 增益），HUD 用 */
+  /** 手掌远近（-1..1，已由 gesture.ts 平滑）：正 = 手更靠近镜头 → 相机推近 */
+  aimDepth = 0
+  /** 上一帧实际生效的手势偏航 / 滚转 / 深度（已乘 assemble 增益），HUD 用 */
   appliedAimYaw = 0
   appliedAimRoll = 0
+  appliedAimDepth = 0
 
   constructor(camera: THREE.PerspectiveCamera, models: ModelMeta[], boundsMin: number[], boundsSize: number[]) {
     this.camera = camera
@@ -131,17 +134,23 @@ export class CameraRig {
     const morphActive = f.src !== f.dst
     if (morphActive) dist *= 1 + CAMERA.pullBack * Math.sin(Math.PI * m)
 
-    // --- 手势瞄准：横向 → 偏航（±aimYawDeg），滚转 → 镜头滚转（±aimRollDeg）---
+    // --- 手势：横向→偏航、滚转→镜头滚转、手掌远近→推拉 ---
     // 增益跟 assemble 走：尘埃态（序幕）和结尾淡出时不生效，避免镜头凭空晃。
     // 方向约定：手在画面右侧（aim.x>0）→ 相机朝 +az 侧移（镜头向右滑）；
-    //           手向右倾（aim.y>0）→ 画面顺时针倾（相机逆时针滚，rotateZ 正）。
+    //           手向右倾（aim.y>0）→ 画面顺时针倾（相机逆时针滚，rotateZ 正）；
+    //           手掌靠近镜头（aimDepth>0）→ 相机推近（距离变小）。
     const aimGain = THREE.MathUtils.clamp(f.assemble, 0, 1)
     const aimYaw =
       THREE.MathUtils.degToRad(CAMERA.aimYawDeg) * THREE.MathUtils.clamp(this.aim.x, -1, 1) * aimGain
     const aimRoll =
       THREE.MathUtils.degToRad(CAMERA.aimRollDeg) * THREE.MathUtils.clamp(this.aim.y, -1, 1) * aimGain
+    const aimDepth = THREE.MathUtils.clamp(this.aimDepth, -1, 1) * aimGain
     this.appliedAimYaw = aimYaw
     this.appliedAimRoll = aimRoll
+    this.appliedAimDepth = aimDepth
+    dist *= 1 - CAMERA.aimDepth * aimDepth
+    // 切态余韵：形变落定后镜头轻推一下再退回（默认 4.5%）
+    dist *= 1 - CAMERA.cutPush * THREE.MathUtils.clamp(f.cutPulse, 0, 1)
 
     // --- 缓慢环绕 / 呼吸 / 手持 ---
     const az =

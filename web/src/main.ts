@@ -10,7 +10,8 @@ import { GestureInput } from './gesture'
 import { AudioEngine } from './audio'
 import { loadCloudBuffer } from './assets'
 import { parseCloud } from './cloud'
-import { GESTURE, PARTICLES } from './config'
+import { GESTURE, PARTICLES, SHOW } from './config'
+import { cutPulseAt } from './cutPulse'
 
 const params = new URLSearchParams(location.search)
 const NO_GESTURE = params.has('nogesture')
@@ -21,6 +22,15 @@ const DWELL = params.has('dwell') ? Number(params.get('dwell')) : null
 const STILL = params.has('still')
 /** 无头调试：改写「遗址停留满多久才进结尾」（秒），便于短时序核验 END_WAIT */
 const END_WAIT = params.has('endwait') ? Number(params.get('endwait')) : null
+/** 无头调试：注入「距离切态落定已过多少秒」，直接读余韵包络（不改变时间轴） */
+const CUT = params.has('cut') ? Number(params.get('cut')) : null
+/** 无头调试：注入手掌远近（-1..1，正 = 手靠近镜头） */
+const AIM_DEPTH = ((): number | null => {
+  const v = params.get('aimdepth')
+  if (v === null) return null
+  const n = Number(v)
+  return Number.isFinite(n) ? Math.max(-1, Math.min(1, n)) : null
+})()
 /** 无头调试：直接注入手势瞄准值，如 ?aim=0.8,-0.3（跳过平滑，取图可复现） */
 const AIM = ((): { x: number; y: number } | null => {
   const v = params.get('aim')
@@ -113,6 +123,8 @@ async function boot(): Promise<void> {
         playing: audio.musicPlaying,
         dur: Number(audio.musicDuration.toFixed(2)),
         level: Number(audio.musicLevel.toFixed(4)),
+        cut: Number(audio.cutPulseValue.toFixed(3)),
+        hz: Number(audio.droneHzValue.toFixed(1)),
         err: audio.musicError,
       })
     }, 250)
@@ -349,13 +361,19 @@ async function boot(): Promise<void> {
     const dt = Math.min(dtRaw, 0.05)
 
     if (params.has('fakehand')) gesture.debugHand = params.get('fakehand')
-    if (!NO_GESTURE || gesture.debugHand !== null) gesture.poll(dt)
+    if (AIM_DEPTH !== null) gesture.debugDepth = AIM_DEPTH
+    if (!NO_GESTURE || gesture.debugHand !== null || AIM_DEPTH !== null) gesture.poll(dt)
 
     const f = show.update(dt)
+    if (CUT !== null && Number.isFinite(CUT)) f.cutPulse = cutPulseAt(CUT, SHOW.cut.rise, SHOW.cut.fall)
     // 手势瞄准 → 相机（?aim 注入优先，无手势时恒为 0）
     rig.aim.set(AIM !== null ? AIM.x : gesture.state.aim.x, AIM !== null ? AIM.y : gesture.state.aim.y)
+    // 手掌远近：真实识别或 ?aimdepth= 注入（无手势时 depth 恒为 0）
+    rig.aimDepth = AIM_DEPTH !== null ? AIM_DEPTH : gesture.state.depth
     rig.update(dt, f, app.camera.aspect)
     applyFrame(f)
+    // 切态余韵：把包络喂给声音（drone 低通收紧再放开）
+    audio.setCutPulse(f.cutPulse)
     overlay.setGesture(
       gesture.state.progress,
       gesture.state.name !== null,
@@ -388,6 +406,7 @@ async function boot(): Promise<void> {
         ` · assemble ${f.assemble.toFixed(2)} · dist ${rig.focusDist.toFixed(1)}m` +
         ` · settle ${f.phase === 'ending' ? '—' : f.settle.toFixed(1)}s/${show.endWait.toFixed(0)}s` +
         ` · aim ${g.aim.x.toFixed(2)},${g.aim.y.toFixed(2)}` +
+        ` · depth ${g.depth.toFixed(2)} · cut ${f.cutPulse.toFixed(2)}` +
         ` yaw ${((rig.appliedAimYaw * 180) / Math.PI).toFixed(1)}°` +
         ` roll ${((rig.appliedAimRoll * 180) / Math.PI).toFixed(1)}°` +
         ` · gesture ${g.name ?? '—'} ${(g.progress * 100).toFixed(0)}%` +
@@ -408,6 +427,9 @@ async function boot(): Promise<void> {
         injectedAim: AIM,
         yawDeg: Number(((rig.appliedAimYaw * 180) / Math.PI).toFixed(2)),
         rollDeg: Number(((rig.appliedAimRoll * 180) / Math.PI).toFixed(2)),
+        depth: Number(rig.appliedAimDepth.toFixed(3)),
+        dist: Number(rig.focusDist.toFixed(3)),
+        cut: Number(f.cutPulse.toFixed(3)),
       })
     }
 

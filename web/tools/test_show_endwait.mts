@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 「遗址态停留满 endWait 秒才进结尾」时序仿真测试（task-2 验收）。
  *
  * 用 endWait=2 覆盖做加速仿真，逐帧断言：
@@ -32,7 +32,7 @@ const patchImports = (src: string): string =>
   )
 
 mkdirSync(TMP, { recursive: true })
-for (const name of ['config', 'show']) {
+for (const name of ['config', 'show', 'cutPulse']) {
   const code = readFileSync(join(ROOT, 'src', `${name}.ts`), 'utf8')
   writeFileSync(join(TMP, `${name}.ts`), patchImports(code))
 }

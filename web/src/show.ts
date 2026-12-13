@@ -3,6 +3,7 @@
  * 状态：-1 = 尘埃/序幕，0/1/2 = 原貌/破损/遗址，ending = 结尾三行，outro = 淡出复位。
  */
 import { SHOW } from './config'
+import { cutPulseAt } from './cutPulse'
 
 export type Phase = 'intro' | 'show' | 'ending' | 'outro'
 
@@ -31,6 +32,8 @@ export interface ShowFrame {
   dissolve: number
   /** 遗址停留计时（秒）：仅在遗址上稳定停留时累加，离开遗址/形变中/结尾中清零；达到 endWait 即进结尾 */
   settle: number
+  /** 切态余韵 0..1：形变落定瞬间起、约 3 秒内回落 */
+  cutPulse: number
 }
 
 const smooth = (x: number): number => {
@@ -65,6 +68,8 @@ export class Show {
   private blackout = 1
   private dissolve = 0
   private autoEntered = false
+  /** 上一次形变落定（切态完成）的时刻；-1e9 表示还没切过态 */
+  private cutT = -1e9
 
   /** endWait 可传参：默认 30 秒，测试里可传 2 秒等短阈值做时序仿真 */
   constructor(endWait: number = SHOW.END_WAIT) {
@@ -94,6 +99,7 @@ export class Show {
     this.blackout = 1
     this.dissolve = 0
     this.autoEntered = false
+    this.cutT = -1e9
   }
 
   /** 进入某个状态（或从尘埃态首次进入） */
@@ -158,6 +164,8 @@ export class Show {
       if (this.morph >= 1) {
         this.morphT = -1
         this.src = this.dst
+        // 切态落定：给一记余韵（镜头轻推 + 低通收紧），由 frame() 读时刻算包络
+        this.cutT = t
       }
     }
 
@@ -261,6 +269,7 @@ export class Show {
       weight: w,
       dissolve: this.dissolve,
       settle: this.settleT,
+      cutPulse: cutPulseAt(this.time - this.cutT, SHOW.cut.rise, SHOW.cut.fall),
     }
   }
 }

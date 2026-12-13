@@ -18,6 +18,9 @@ export class AudioEngine {
   musicDuration = 0
   musicError: string | null = null
   private musicGain: GainNode | null = null
+  private droneFilter: BiquadFilterNode | null = null
+  private cutPulse = 0
+  private droneHz = 320
 
   /** 必须由用户手势触发（浏览器自动播放策略） */
   async start(): Promise<void> {
@@ -53,6 +56,7 @@ export class AudioEngine {
     droneGain.connect(droneFilter)
     droneFilter.connect(master)
     this.droneGain = droneGain
+    this.droneFilter = droneFilter
 
     const freqs = [55, 55.35, 82.5]
     const gains = [0.5, 0.42, 0.18]
@@ -95,6 +99,23 @@ export class AudioEngine {
 
   get contextState(): string {
     return this.ctx?.state ?? 'none'
+  }
+
+  /** 切态余韵：drone 低通在形变落定后短暂收紧再放开 */
+  setCutPulse(v: number): void {
+    this.cutPulse = Math.max(0, Math.min(1, v))
+    if (!this.ctx || !this.droneFilter) return
+    const hz = 320 * (1 - AUDIO.cutDip * this.cutPulse)
+    this.droneHz = hz
+    this.droneFilter.frequency.setTargetAtTime(hz, this.ctx.currentTime, 0.12)
+  }
+
+  get cutPulseValue(): number {
+    return this.cutPulse
+  }
+
+  get droneHzValue(): number {
+    return this.droneHz
   }
 
   /** 背景音乐：解码后循环播放，AUDIO.musicFadeIn 秒内从 0 淡到 AUDIO.music */

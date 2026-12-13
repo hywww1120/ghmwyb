@@ -35,6 +35,13 @@ export interface AimOpts {
 
 const DEG2RAD = Math.PI / 180
 
+/** 手掌远近（-1..1）：0 手在常态距离，正 = 更靠近镜头，负 = 更远。 */
+export interface DepthOpts {
+  /** 张开度相对参考值变化多少算满幅（0.26 = ±26%） */
+  range: number
+  deadzone: number
+}
+
 function clamp1(v: number): number {
   return v < -1 ? -1 : v > 1 ? 1 : v
 }
@@ -110,6 +117,34 @@ export function smoothAim(cur: Aim, target: Aim | null, dt: number, tau: number)
     x: clamp1(cur.x + (tx - cur.x) * k),
     y: clamp1(cur.y + (ty - cur.y) * k),
   }
+}
+
+/** 手腕↔中指根在归一化画面里的张开度（手离镜头越近越大）。没有可用点 → null。 */
+export function palmSpanFromLandmarks(lm: readonly LandmarkPt[]): number | null {
+  const wrist = lm[0]
+  const mcp = lm[9]
+  if (!wrist || !mcp) return null
+  // 自拍镜像只翻 x，长度不变
+  const mx0 = 1 - wrist.x
+  const mx9 = 1 - mcp.x
+  const span = Math.hypot(mx9 - mx0, mcp.y - wrist.y)
+  return span > 0 ? span : null
+}
+
+/** 张开度 → 远近量：spanRef 是自动校准出的常态张开度。 */
+export function palmDepthFromSpan(span: number, spanRef: number, opts: DepthOpts): number {
+  if (!(span > 0) || !(spanRef > 0)) return 0
+  const range = opts.range > 1e-6 ? opts.range : 1e-6
+  const v = clamp1((span / spanRef - 1) / range)
+  return applyDeadzone(v, opts.deadzone)
+}
+
+/** 标量指数平滑（与 smoothAim 同一套时间常数语义），结果夹在 ±1。 */
+export function smoothScalar(cur: number, target: number, dt: number, tau: number): number {
+  const step = dt > 0 ? dt : 0
+  const tc = tau > 1e-6 ? tau : 1e-6
+  const k = 1 - Math.exp(-step / tc)
+  return clamp1(cur + (target - cur) * k)
 }
 
 /**
