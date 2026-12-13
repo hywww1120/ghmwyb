@@ -96,45 +96,6 @@ export function aimFromHands(hands: readonly (readonly LandmarkPt[])[], opts: Ai
   return { x: sx / n, y: sy / n }
 }
 
-/* ───────────────────────── 手在场位置（landmarks → 世界空间扰动圆心） ───────────────────────── */
-
-/**
- * 手在画面里的粗略位置与大小（纯函数）：
- * - cx/cy：镜像后（跟用户看到的一致）的画面归一化坐标，0..1，y 向下；
- * - span：手腕→中指根的归一化距离，用来粗估『手离镜头多远』（越大越近）。
- */
-export interface HandPose {
-  cx: number
-  cy: number
-  span: number
-}
-
-/** 单手 landmarks → 手在场位置；点数不足 → null。只用 0（手腕）/ 9（中指根）。 */
-export function handPoseFromLandmarks(lm: readonly LandmarkPt[]): HandPose | null {
-  const wrist = lm[0]
-  const mcp = lm[9]
-  if (!wrist || !mcp) return null
-  const mx0 = 1 - wrist.x
-  const mx9 = 1 - mcp.x
-  const cy = (wrist.y + mcp.y) * 0.5
-  return {
-    cx: (mx0 + mx9) * 0.5,
-    cy,
-    span: Math.hypot(mx9 - mx0, mcp.y - wrist.y),
-  }
-}
-
-/** 多只手时取画面里显得最近的那只（span 最大）；没有可用 landmarks → null。 */
-export function handPoseFromHands(hands: readonly (readonly LandmarkPt[])[]): HandPose | null {
-  let best: HandPose | null = null
-  for (const lm of hands) {
-    const p = handPoseFromLandmarks(lm ?? [])
-    if (!p) continue
-    if (!best || p.span > best.span) best = p
-  }
-  return best
-}
-
 /**
  * 指数平滑：k = 1 - exp(-dt/tau)，target=null 视作回中 (0,0)。
  * 返回新对象、不修改 cur；结果夹在 ±1 内。

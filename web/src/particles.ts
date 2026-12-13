@@ -25,12 +25,6 @@ export interface FrameParams {
   intensity: number
   /** 全局点径倍率（调试/投影尺度校准用） */
   sizeMul: number
-  /** 手在世界空间的位置（米）：粒子在它附近被推开、沿手速拖出尾迹 */
-  handPos: THREE.Vector3
-  /** 手的瞬时速度（米/秒） */
-  handVel: THREE.Vector3
-  /** 手在场强度 0..1（平滑；没检测到手 → 0） */
-  handPresence: number
 }
 
 const VERT = /* glsl */ `
@@ -63,14 +57,6 @@ uniform float uFogDensity;
 uniform float uIntensity;
 uniform float uDustBright;
 uniform vec3 uTint;
-// 手在场：圆心/速度/影响半径/推离量/拖尾系数/在场强度/提亮
-uniform vec3 uHandPos;
-uniform vec3 uHandVel;
-uniform float uHandRadius;
-uniform float uHandPush;
-uniform float uHandTrail;
-uniform float uHandPresence;
-uniform float uHandGlow;
 
 in vec3 position;
 in vec3 aPos1;
@@ -162,25 +148,10 @@ void main() {
 
   vec3 pos = mix(dustPos, modelPos, a);
 
-  // ---- 手在场：附近粒子被推开，并顺手速拖出一点尾迹 ----
-  // 衰减用 smoothstep 的平方（中心 1 → 边缘 0，边界没有硬折线）
-  float handFall = 0.0;
-  if (uHandPresence > 0.001) {
-    vec3 handD = pos - uHandPos;
-    float handDist = length(handD);
-    handFall = 1.0 - smoothstep(uHandRadius * 0.12, uHandRadius, handDist);
-    handFall *= handFall;
-    float hp = uHandPresence * handFall;
-    pos += normalize(handD + vec3(1e-4)) * (uHandPush * hp);
-    // 尾迹：越靠中心、越大颗粒，拖得越远（静态手不会拖，只有移动时明显）
-    pos += uHandVel * (uHandTrail * hp * (0.35 + 0.65 * r2));
-  }
-
   // ---- 颜色 ----
   vec3 dustCol = uDustColor * (0.72 + 0.5 * r3);
   vec3 col = mix(dustCol, modelCol * modelShade * 1.35, a);
   col *= mix(vec3(1.0), uTint, a);
-  col *= 1.0 + uHandGlow * handFall * uHandPresence;
 
   // ---- 点径 / 景深 ----
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
@@ -192,8 +163,6 @@ void main() {
 
   float coc = clamp(abs(depth - uFocusDist) / max(uFocusDist, 1.0) * uAperture, 0.0, 1.0);
   px *= 1.0 + coc * 2.2;
-  // 手附近的颗粒略微放大：让「拨开」在静态一帧里也看得见
-  px *= 1.0 + 0.45 * handFall * uHandPresence;
 
   gl_PointSize = clamp(px, 1.0, 48.0);
 
@@ -279,13 +248,6 @@ export class ParticleField {
       uIntensity: { value: PARTICLES.intensity },
       uDustBright: { value: PARTICLES.dustBright },
       uTint: { value: new THREE.Color(1, 1, 1) },
-      uHandPos: { value: new THREE.Vector3() },
-      uHandVel: { value: new THREE.Vector3() },
-      uHandRadius: { value: PARTICLES.hand.radius },
-      uHandPush: { value: PARTICLES.hand.push },
-      uHandTrail: { value: PARTICLES.hand.trail },
-      uHandPresence: { value: 0 },
-      uHandGlow: { value: PARTICLES.hand.glow },
     }
 
     this.material = new THREE.RawShaderMaterial({
@@ -322,13 +284,6 @@ export class ParticleField {
     u.uSizeBase.value = PARTICLES.sizePx[this.stateName(p.dst)] * p.sizeMul
     u.uSizeDust.value = PARTICLES.dustPx * PARTICLES.dustSizeMul * p.sizeMul
     u.uBurst.value = PARTICLES.burst[this.stateName(p.dst)] * (0.55 + 0.45 * Math.min(1, p.morph * 2))
-    ;(u.uHandPos.value as THREE.Vector3).copy(p.handPos)
-    ;(u.uHandVel.value as THREE.Vector3).copy(p.handVel)
-    u.uHandPresence.value = p.handPresence
-    u.uHandRadius.value = PARTICLES.hand.radius
-    u.uHandPush.value = PARTICLES.hand.push
-    u.uHandTrail.value = PARTICLES.hand.trail
-    u.uHandGlow.value = PARTICLES.hand.glow
   }
 
   private stateName(i: number): 'intact' | 'damaged' | 'ruins' {

@@ -30,22 +30,6 @@ const AIM = ((): { x: number; y: number } | null => {
   return { x: Math.max(-1, Math.min(1, parts[0])), y: Math.max(-1, Math.min(1, parts[1])) }
 })()
 const FORCE_STATE = params.has('state') ? Number(params.get('state')) : null
-/** 无头调试：注入手在画面里的位置（镜像后 0..1），如 ?hand=0.5,0.5 */
-const HAND = ((): { x: number; y: number } | null => {
-  const v = params.get('hand')
-  if (v === null) return null
-  const p = v.split(',').map(Number)
-  if (p.length !== 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return null
-  return { x: Math.max(0, Math.min(1, p[0])), y: Math.max(0, Math.min(1, p[1])) }
-})()
-/** 无头调试：注入手速（米/秒），如 ?handvel=14,0 —— 用于核验拖尾 */
-const HANDVEL = ((): { x: number; y: number } | null => {
-  const v = params.get('handvel')
-  if (v === null) return null
-  const p = v.split(',').map(Number)
-  if (p.length !== 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return null
-  return { x: p[0], y: p[1] }
-})()
 /** 无头取图用：隐藏文字层与 HUD（HUD 文本仍可通过 dump-dom 读到内容） */
 const NO_TEXT = params.has('notext')
 
@@ -62,10 +46,6 @@ setNum(PARTICLES, 'dustBright', 'dustbright')
 setNum(PARTICLES, 'dustFlow', 'dustflow')
 setNum(PARTICLES, 'dustRadialPow', 'dustpow')
 setNum(PARTICLES.nearDust, 'brightness', 'nearbright')
-setNum(PARTICLES.hand, 'radius', 'handr')
-setNum(PARTICLES.hand, 'push', 'handpush')
-setNum(PARTICLES.hand, 'trail', 'handtrail')
-setNum(PARTICLES.hand, 'glow', 'handglow')
 /** 分层排查：?hide=field 隐藏 40 万主尘埃；?hide=near 隐藏 62 万近景尘埃 */
 const HIDE = new Set((params.get('hide') ?? '').split(',').filter(Boolean))
 
@@ -295,15 +275,6 @@ async function boot(): Promise<void> {
   const tint = new THREE.Color()
   const dustColor = new THREE.Color(...PARTICLES.dustColor)
 
-  // 手在场：世界空间里的扰动圆心（平滑/速度由识别帧差分得到）
-  const handSmooth = new THREE.Vector3()
-  const handGoal = new THREE.Vector3()
-  const handPrev = new THREE.Vector3()
-  const handVel = new THREE.Vector3()
-  const ndcTmp = new THREE.Vector3()
-  let handPresence = 0
-  let handInited = false
-
   const resize = (): void => {
     const dpr = window.devicePixelRatio || 1
     app.resize(window.innerWidth, window.innerHeight, dpr)
@@ -346,9 +317,6 @@ async function boot(): Promise<void> {
       projScale: app.projScale(),
       intensity: PARTICLES.intensity * (0.55 + 0.45 * Math.min(1, f.assemble + 0.3)),
       sizeMul: PARTICLES.sizeMul,
-      handPos: handSmooth,
-      handVel,
-      handPresence,
     })
 
     // 近景尘埃：跟着相机走，成形后留一层薄雾
@@ -381,39 +349,12 @@ async function boot(): Promise<void> {
     const dt = Math.min(dtRaw, 0.05)
 
     if (params.has('fakehand')) gesture.debugHand = params.get('fakehand')
-    if (HAND !== null) gesture.debugHandPos = { cx: HAND.x, cy: HAND.y, span: 0.17 }
-    if (!NO_GESTURE || gesture.debugHand !== null || HAND !== null) gesture.poll(dt)
+    if (!NO_GESTURE || gesture.debugHand !== null) gesture.poll(dt)
 
     const f = show.update(dt)
     // 手势瞄准 → 相机（?aim 注入优先，无手势时恒为 0）
     rig.aim.set(AIM !== null ? AIM.x : gesture.state.aim.x, AIM !== null ? AIM.y : gesture.state.aim.y)
     rig.update(dt, f, app.camera.aspect)
-
-    // ---- 手 → 世界坐标：把手中心投到「相机→主体」的距离平面上 ----
-    const hand = gesture.state.hand
-    let presenceGoal = 0
-    if (hand) {
-      app.camera.updateMatrixWorld()
-      ndcTmp.set(hand.cx * 2 - 1, -(hand.cy * 2 - 1), 0.5)
-      ndcTmp.unproject(app.camera).sub(app.camera.position).normalize()
-      handGoal.copy(app.camera.position).addScaledVector(ndcTmp, Math.max(rig.focusDist, 1))
-      presenceGoal = 1
-      if (!handInited) {
-        handSmooth.copy(handGoal)
-        handPrev.copy(handGoal)
-        handInited = true
-      }
-    }
-    handPresence += (presenceGoal - handPresence) * (1 - Math.exp(-dt / PARTICLES.hand.smoothTau))
-    if (presenceGoal > 0) {
-      handSmooth.lerp(handGoal, 1 - Math.exp(-dt / PARTICLES.hand.smoothTau))
-    }
-    handVel.copy(handSmooth).sub(handPrev).divideScalar(Math.max(dt, 1e-3))
-    const velLen = handVel.length()
-    if (velLen > PARTICLES.hand.velMax) handVel.multiplyScalar(PARTICLES.hand.velMax / velLen)
-    handPrev.copy(handSmooth)
-    if (HANDVEL !== null) handVel.set(HANDVEL.x, HANDVEL.y, 0)
-
     applyFrame(f)
     overlay.setGesture(
       gesture.state.progress,
@@ -467,13 +408,6 @@ async function boot(): Promise<void> {
         injectedAim: AIM,
         yawDeg: Number(((rig.appliedAimYaw * 180) / Math.PI).toFixed(2)),
         rollDeg: Number(((rig.appliedAimRoll * 180) / Math.PI).toFixed(2)),
-        hand: {
-          p: Number(handPresence.toFixed(3)),
-          x: Number(handSmooth.x.toFixed(2)),
-          y: Number(handSmooth.y.toFixed(2)),
-          z: Number(handSmooth.z.toFixed(2)),
-          v: Number(handVel.length().toFixed(2)),
-        },
       })
     }
 
