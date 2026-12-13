@@ -3,6 +3,7 @@
  * 全部坐标在 1920×1080 设计稿里，外层 #stage 统一缩放，保证任何窗口尺寸下版式不变。
  */
 import { OVERLAY, SHOW, TEXTS } from './config'
+import { ringAlphaAt } from './rings'
 import type { ShowFrame } from './show'
 
 interface TextEl {
@@ -18,6 +19,10 @@ export class Overlay {
   private caption: TextEl[] = []
   private ending: TextEl[] = []
   private hint: TextEl
+  /** 遗址「年轮」：每年轮一行（年份 + 短句），随 settle 依次浮现 */
+  private ring: { el: HTMLDivElement; alpha: number }[] = []
+  /** 已清晰可见的年轮条数（HUD/无头核验用） */
+  ringVisibleCount = 0
   private blackout: HTMLDivElement
   private gbar: HTMLDivElement
   private gfill: HTMLDivElement
@@ -114,6 +119,53 @@ export class Overlay {
       this.ending.push(mk(line, base(L.ending.size, OVERLAY.weightTitle), L.ending.x, L.ending.y[i]))
     })
 
+    // 遗址「年轮」：年份（亮）+ 短句（弱），自下而上叠
+    TEXTS.rings.forEach((r, i) => {
+      const row = document.createElement('div')
+      Object.assign(row.style, {
+        position: 'absolute',
+        left: `${L.rings.x}px`,
+        bottom: `${L.rings.y[i]}px`,
+        width: `${L.rings.width}px`,
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'baseline',
+        gap: '30px',
+        opacity: '0',
+      } satisfies Partial<CSSStyleDeclaration>)
+
+      const year = document.createElement('span')
+      Object.assign(year.style, {
+        fontFamily: OVERLAY.font,
+        fontSize: `${L.rings.size}px`,
+        fontWeight: `${OVERLAY.weightTitle}`,
+        letterSpacing: '0.22em',
+        lineHeight: `${OVERLAY.lineHeight}`,
+        color: OVERLAY.color,
+        textShadow: OVERLAY.glow,
+        whiteSpace: 'pre',
+      } satisfies Partial<CSSStyleDeclaration>)
+      year.textContent = r.year
+
+      const line = document.createElement('span')
+      Object.assign(line.style, {
+        fontFamily: OVERLAY.font,
+        fontSize: `${L.rings.lineSize}px`,
+        fontWeight: `${OVERLAY.weightBody}`,
+        letterSpacing: '0.16em',
+        lineHeight: `${OVERLAY.lineHeight}`,
+        color: 'rgba(243,240,232,0.66)',
+        textShadow: '0 0 16px rgba(0,0,0,0.55)',
+        whiteSpace: 'pre',
+      } satisfies Partial<CSSStyleDeclaration>)
+      line.textContent = r.line
+
+      row.appendChild(year)
+      row.appendChild(line)
+      this.stage.appendChild(row)
+      this.ring.push({ el: row, alpha: 0 })
+    })
+
     // 角标：设计稿里是右对齐（TD 版 alignx=right），右侧留白与左侧对称
     this.hint = mk(TEXTS.hint, base(L.hint.size, OVERLAY.weightBody), undefined, L.hint.y, OVERLAY.stageW - L.hint.x)
 
@@ -140,7 +192,7 @@ export class Overlay {
     if (on && this.glabel.textContent !== label) this.glabel.textContent = label
   }
 
-  update(f: ShowFrame): void {
+  update(f: ShowFrame, dt: number): void {
     const set = (t: TextEl, a: number): void => {
       const v = Math.max(0, Math.min(1, a))
       if (Math.abs(v - t.alpha) < 0.004) return
@@ -162,6 +214,22 @@ export class Overlay {
     }
     for (let i = 0; i < this.ending.length; i++) set(this.ending[i], f.ending[i])
     set(this.hint, f.hint * hintAmp)
+
+    // 遗址「年轮」：settle 到点后依次浮现；离开遗址（settle 归 0）自动淡出
+    const ringsOn = f.state === 2 && f.phase === 'show'
+    const ringK = 1 - Math.exp(-Math.max(0, dt) / 0.45)
+    let visible = 0
+    for (let i = 0; i < this.ring.length; i++) {
+      const at = SHOW.RING_AT[i] ?? Number.POSITIVE_INFINITY
+      const target = ringsOn ? ringAlphaAt(f.settle, at, SHOW.RING_FADE) : 0
+      const r = this.ring[i]
+      r.alpha += (target - r.alpha) * ringK
+      const v = Math.max(0, Math.min(1, r.alpha))
+      r.el.style.opacity = v.toFixed(3)
+      r.el.style.transform = `translateY(${((1 - v) * 18).toFixed(1)}px)`
+      if (v > 0.5) visible += 1
+    }
+    this.ringVisibleCount = visible
 
     this.blackout.style.opacity = f.blackout.toFixed(3)
   }

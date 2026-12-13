@@ -10,7 +10,7 @@ import { GestureInput } from './gesture'
 import { AudioEngine } from './audio'
 import { loadCloudBuffer } from './assets'
 import { parseCloud } from './cloud'
-import { GESTURE, PARTICLES } from './config'
+import { GESTURE, PARTICLES, TEXTS } from './config'
 
 const params = new URLSearchParams(location.search)
 const NO_GESTURE = params.has('nogesture')
@@ -30,6 +30,8 @@ const AIM = ((): { x: number; y: number } | null => {
   return { x: Math.max(-1, Math.min(1, parts[0])), y: Math.max(-1, Math.min(1, parts[1])) }
 })()
 const FORCE_STATE = params.has('state') ? Number(params.get('state')) : null
+/** 无头调试：把遗址停留计时钉在某个秒数（看第 N 条年轮），不传 = 正常计时 */
+const SETTLE = params.has('settle') ? Number(params.get('settle')) : null
 /** 无头取图用：隐藏文字层与 HUD（HUD 文本仍可通过 dump-dom 读到内容） */
 const NO_TEXT = params.has('notext')
 
@@ -213,9 +215,12 @@ async function boot(): Promise<void> {
       morphT: number
       morph: number
     }
+    const raw2 = show as unknown as { src: number; dst: number }
     raw.entered = true
     raw.enterT = show.time - 20
     raw.state = 2
+    raw2.src = 2
+    raw2.dst = 2
     raw.seen = new Set([0, 1, 2])
     raw.morphT = -1
     raw.morph = 1
@@ -352,6 +357,7 @@ async function boot(): Promise<void> {
     if (!NO_GESTURE || gesture.debugHand !== null) gesture.poll(dt)
 
     const f = show.update(dt)
+    if (SETTLE !== null && Number.isFinite(SETTLE)) f.settle = SETTLE
     // 手势瞄准 → 相机（?aim 注入优先，无手势时恒为 0）
     rig.aim.set(AIM !== null ? AIM.x : gesture.state.aim.x, AIM !== null ? AIM.y : gesture.state.aim.y)
     rig.update(dt, f, app.camera.aspect)
@@ -361,7 +367,7 @@ async function boot(): Promise<void> {
       gesture.state.name !== null,
       GESTURE.labels[gesture.state.name ?? ''] ?? '',
     )
-    overlay.update(f)
+    overlay.update(f, dt)
     if (NO_FX) {
       app.renderer.render(app.scene, app.camera)
     } else {
@@ -387,6 +393,7 @@ async function boot(): Promise<void> {
         ` · state ${f.state} (src ${f.src} → dst ${f.dst}) · morph ${f.morph.toFixed(2)}` +
         ` · assemble ${f.assemble.toFixed(2)} · dist ${rig.focusDist.toFixed(1)}m` +
         ` · settle ${f.phase === 'ending' ? '—' : f.settle.toFixed(1)}s/${show.endWait.toFixed(0)}s` +
+        ` · rings ${overlay.ringVisibleCount}/${TEXTS.rings.length}` +
         ` · aim ${g.aim.x.toFixed(2)},${g.aim.y.toFixed(2)}` +
         ` yaw ${((rig.appliedAimYaw * 180) / Math.PI).toFixed(1)}°` +
         ` roll ${((rig.appliedAimRoll * 180) / Math.PI).toFixed(1)}°` +
@@ -408,6 +415,7 @@ async function boot(): Promise<void> {
         injectedAim: AIM,
         yawDeg: Number(((rig.appliedAimYaw * 180) / Math.PI).toFixed(2)),
         rollDeg: Number(((rig.appliedAimRoll * 180) / Math.PI).toFixed(2)),
+        rings: overlay.ringVisibleCount,
       })
     }
 

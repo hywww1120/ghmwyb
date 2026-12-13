@@ -39,6 +39,7 @@ python tools/export.py                    # → dist/index.html
 | **单手张开**（Open_Palm，画面里只露一只手） | 聚合成 **遗址**（今天的残墙） |
 | 30 秒无操作 | 自动进入「原貌」 |
 | 三态都看过，**且在遗址停留满 30 秒** | 进入结尾序列（三行字）→ 淡出 → 70 秒后自动回到序幕 |
+| **在遗址上稳定停留（不用操作）** | 年轮：`1958 城门拆除` → `此后几十年 一段矮墙` → `2006 堡垒露出半截` → `今天 这里叫光华门` 自下而上依次浮现并累积；离开遗址淡出，进入结尾即消失 |
 | `1` / `2` / `3` | 手动切三态（没有摄像头也能演） |
 | `0` / `Esc` | 交回手势控制 |
 | `R` / `空格` | 从头重播 |
@@ -62,6 +63,7 @@ web/
 │  ├─ scene.ts           渲染器 / 相机 / 帧循环外壳
 │  ├─ cameraRig.ts       按三态权重取景 + 环绕/呼吸/手持噪声 + 尘埃阶段穿行
 │  ├─ show.ts            演出状态机（序幕 / 三态 / 结尾 / 循环），对应原 ctrl/state
+│  ├─ rings.ts           遗址「年轮」出现曲线（纯函数，可单测）
 │  ├─ overlay.ts         DOM 文字层（1920×1080 舞台等比缩放）
 │  ├─ gesture.ts         MediaPipe 手势（GPU 优先，失败回落 CPU）+ 手部瞄准平滑
 │  ├─ gestureRules.ts    手势→状态映射 / 手腕+中指根 → 瞄准量（纯函数，可单测）
@@ -80,7 +82,7 @@ web/
 │  ├─ sweep_dust.py      批量 URL 参数扫描截图（改尘埃半径/点径/亮度）
 │  ├─ verify_m3.py       综合核验（序幕/结尾光晕 + 手势瞄准像素差 + HUD 读数）
 │  ├─ shoot.py           无头 Edge 取图 / dump-dom 封装
-│  ├─ test_handrules.mts / test_handaim.mts / test_show_endwait.mts  node 直跑的单测
+│  ├─ test_handrules.mts / test_handaim.mts / test_show_endwait.mts / test_rings.mts  node 直跑的单测
 │  └─ contact_sheet.py   多张截图拼联系表
 └─ shots/                自检截图（不是交付物，本地产物不入库）
 ```
@@ -89,11 +91,11 @@ web/
 
 | 组 | 关键字段 | 说明 |
 |---|---|---|
-| `SHOW` | `PROMPT_AT` `AUTO_ENTER` `HOLD` `TRANS` `END_*` | 演出节奏，与原 TD 版一一对应 |
+| `SHOW` | `PROMPT_AT` `AUTO_ENTER` `HOLD` `TRANS` `END_*` `RING_AT` `RING_FADE` | 演出节奏，与原 TD 版一一对应；`RING_AT` 是遗址「年轮」四条各自出现的秒数（相对遗址停留计时），`RING_FADE` 是每条淡入时长 |
 | `CAMERA` | `fitMul` `liftMul` `baseAzDeg` `targetLift` `travelAmp/Period` `aimYawDeg/aimRollDeg` | 三态取景（`liftMul` 单独压低破损态的抬起量）、尘埃穿行幅度、手势瞄准幅度 |
 | `PARTICLES` | `sizePx` `dustPx` `dustRadius` `dustRadialPow` `dustBright` `burst` `aperture` `fogDensity` `nearDust` | 点径（屏幕像素）、尘埃球、爆散半径、景深与雾、近景尘埃密度 |
 | `POST` | `bloomStrength/Threshold` `exposure` | 光晕与曝光 |
-| `OVERLAY` / `TEXTS` | 字号、坐标、文案 | 文案改这里；版面按 1920×1080 设计稿坐标。序幕行数由 `TEXTS.intro` 长度决定（`SHOW.INTRO_LINES` 同步给每行的出现时间） |
+| `OVERLAY` / `TEXTS` | 字号、坐标、文案 | 文案改这里；版面按 1920×1080 设计稿坐标。序幕行数由 `TEXTS.intro` 长度决定（`SHOW.INTRO_LINES` 同步给每行的出现时间）；年轮文字在 `TEXTS.rings`（年份 + 短句），四条的位置在 `layout.rings.y`（自下而上） |
 | `GESTURE` | `dwell` `minScore` `map` `aim` | 手势停留时长、置信度阈值、手势→状态映射、瞄准映射/死区/平滑 |
 | `AUDIO` | `master` `drone` `whoosh` `chime` `swell` `music` `musicFadeIn` | 总音量、环境低鸣、三种合成音效峰值、背景音乐音量与淡入秒数 |
 
@@ -103,6 +105,7 @@ web/
 **手势瞄准**：`CAMERA.aimYawDeg`（±26°）`aimRollDeg`（±7°）控制幅度，`GESTURE.aim.spanX/rollSpanDeg/deadzone/smoothTau` 控制「手移多远=满幅 / 倾多少度=满幅 / 中央死区 / 平滑迟钝」。
 **破损态取景**：`CAMERA.fitMul.damaged`（1.10）+ `CAMERA.liftMul.damaged`（0.45）。破损模型的横向 43.8 m、进深 27.5 m，相机眼高又只有约 2.4 m；旧参数（0.86 / 1.0）下最近的地面/碎石被画面底边切掉，宽屏（用户常见 2.0 左右）更明显。单独压低这个态的抬起量并略微退远后，真实窗口（≈1.92 宽高比）下贴底边的点从 14.9% 降到约 0.4%、右下角从 99.9% 亮像素降到 0；其余两态 `liftMul` 仍为 1，构图不变。
 **改聚合力度**：`SHOW.TRANS`（过渡时长，现 2.2s）+ `PARTICLES.burst`（爆散半径，现 16/14/11 米）。
+**年轮节奏**：`SHOW.RING_AT`（现 `[0.8, 8.4, 16.0, 24.0]`，最后一条在 24s，留 6s 给「今天 这里叫光华门」再看一眼，30s 进结尾）与 `SHOW.RING_FADE`（1.4s）；年轮版式在 `TEXTS.layout.rings`（`y` 自下而上 580/640/700/760，年份列右对齐、短句列左对齐，形成一条时间轴）。
 **文字版面**：序幕四行与「伸手，进入」居中（`TEXTS.layout.intro.x = 0` + `width = 1920` + `align = 'center'`）；三态正文按设计稿放在**左下角**（`layout.caption.x = 99, y = 62`）。原貌/破损态左下角正好是亮部点云，正文加了较重的暗色描边（`overlay.ts` 里 caption 的 `textShadow`）保证可读；行数不同的三段共用同一个底边，切态时底边对齐、顶边自然参差。
 
 ## 五、调试参数（URL 上拼）
@@ -122,6 +125,7 @@ web/
 | `?notext` | 隐藏文字层与 HUD（取纯净截图做像素统计用；HUD 文本仍在 DOM 里可 dump-dom 读） |
 | `?endwait=2` | 改写「遗址停留满多久进结尾」（秒），短时序核验 |
 | `?waitruins` | 直接落到「遗址 + 三态都看过」，配合 `?endwait=` 核验结尾等待 |
+| `?settle=18` | 钉住「遗址停留计时」的秒数（配合 `?waitruins` 定格任意年轮阶段） |
 | `?aim=0.8,-0.3` | 注入手势瞄准值（跳过平滑，截可复现画面） |
 | `?hide=field` / `?hide=near` | 分别隐藏主粒子 / 近景尘埃层，逐层排查亮度 |
 | `?dustr=22` `?dustpx=8` `?dustbright=0.55` `?dustpow=0.333` `?nearbright=0.4` | 不改代码直接调尘埃半径/点径/亮度/径向指数/近景亮度 |
