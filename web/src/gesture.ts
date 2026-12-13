@@ -4,8 +4,8 @@
  */
 import { FilesetResolver, GestureRecognizer, type GestureRecognizerResult } from '@mediapipe/tasks-vision'
 import { GESTURE } from './config'
-import { aimFromHands, classifyHands, smoothAim } from './gestureRules'
-import type { Aim, HandTop } from './gestureRules'
+import { aimFromHands, classifyHands, handPoseFromHands, smoothAim } from './gestureRules'
+import type { Aim, HandPose, HandTop } from './gestureRules'
 import { loadGestureAssets } from './assets'
 
 export interface GestureState {
@@ -18,6 +18,8 @@ export interface GestureState {
   error: string | null
   /** 手部瞄准（已平滑）：x 横向 -1..1，y 滚转 -1..1 */
   aim: Aim
+  /** 手在画面里的位置（未平滑，原始帧；null = 这一帧没看到手） */
+  hand: HandPose | null
 }
 
 export class GestureInput {
@@ -29,6 +31,7 @@ export class GestureInput {
     progress: 0,
     error: null,
     aim: { x: 0, y: 0 },
+    hand: null,
   }
 
   private recognizer: GestureRecognizer | null = null
@@ -116,6 +119,9 @@ export class GestureInput {
   /** 调试/无摄像头演示：注入的瞄准量（null = 没有手，平滑回中） */
   debugAim: Aim | null = null
 
+  /** 调试/无摄像头演示：注入手在画面里的位置（镜像后 0..1 坐标） */
+  debugHandPos: HandPose | null = null
+
   /** 用最新一帧的目标平滑更新 state.aim；target=null 表示没看到手，平滑回中 */
   private updateAim(target: Aim | null, dt: number): void {
     const next = smoothAim(this.state.aim, target, dt, GESTURE.aim.smoothTau)
@@ -128,28 +134,42 @@ export class GestureInput {
   poll(dt: number): number {
     let tops: HandTop[]
     let aimTarget: Aim | null = null
+    let handTarget: HandPose | null = null
 
-    if (this.debugHand !== null) {
+    if (this.debugHand !== null || this.debugHandPos !== null) {
       // 注入模式：不碰摄像头，直接构造"看到的手"
       const h = this.debugHand
       tops =
-        h === 'BOTH_OPEN'
-          ? [
-              { name: 'Open_Palm', score: 1 },
-              { name: 'Open_Palm', score: 1 },
-            ]
-          : [{ name: h, score: 1 }]
+        h === null
+          ? []
+          : h === 'BOTH_OPEN'
+            ? [
+                { name: 'Open_Palm', score: 1 },
+                { name: 'Open_Palm', score: 1 },
+              ]
+            : [{ name: h, score: 1 }]
       aimTarget = this.debugAim
+      handTarget = this.debugHandPos
+      // 用瞄准值合成一个画面位置，方便 ?fakehand + ?aim 时也能看到手在场效果
+      if (!handTarget && this.debugAim) {
+        handTarget = {
+          cx: 0.5 + this.debugAim.x * GESTURE.aim.spanX,
+          cy: 0.5 - this.debugAim.y * 0.2,
+          span: 0.17,
+        }
+      }
     } else {
       const rec = this.recognizer
       if (!rec || !this.state.running || this.video.readyState < 2) {
         this.updateAim(null, dt)
+        this.state.hand = null
         return -1
       }
 
       const ts = performance.now()
       if (ts <= this.lastTs) {
         this.updateAim(null, dt)
+        this.state.hand = null
         return -1
       }
       this.lastTs = ts
@@ -159,6 +179,7 @@ export class GestureInput {
         result = rec.recognizeForVideo(this.video, ts)
       } catch {
         this.updateAim(null, dt)
+        this.state.hand = null
         return -1
       }
 
@@ -171,9 +192,11 @@ export class GestureInput {
 
       // 瞄准只用本次识别的最新 landmarks；没手 → null（平滑回中，不复用旧帧）
       aimTarget = aimFromHands(result.landmarks ?? [], GESTURE.aim)
+      handTarget = handPoseFromHands(result.landmarks ?? [])
     }
 
     this.updateAim(aimTarget, dt)
+    this.state.hand = handTarget
 
     // 规则：双手都张开 = 破损；单手 = 按单手势映射（握拳=原貌 / 张开=遗址）
     const rule = classifyHands(tops, GESTURE.map, GESTURE.twoHandOpen)

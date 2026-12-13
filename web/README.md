@@ -44,6 +44,7 @@ python tools/export.py                    # → dist/index.html
 | `R` / `空格` | 从头重播 |
 | `F` | 全屏 · `M` 静音 · `G` 开关手势 · `P` 暂停 · `H` 隐藏文字 · `D` 调试信息 |
 | **手掌横向移动 / 手腕朝中指根方向倾斜** | 镜头小幅偏航（±26°）/ 小幅滚转（±7°），跟着手走，松手回中 |
+| **手在画面里移动**（任何手势/张开手掌） | 即时反馈：手附近的尘埃被拨开、并沿手的移动方向拖出尾迹；手离开画面后自动平复（不需要保持手势） |
 | `←` / `→` | 手动推下一态 |
 
 > 手势需要**摄像头权限**：`localhost` 或 `https` 才能拿到 getUserMedia。没有摄像头时按 `1/2/3` 全流程照样可演。
@@ -63,8 +64,8 @@ web/
 │  ├─ cameraRig.ts       按三态权重取景 + 环绕/呼吸/手持噪声 + 尘埃阶段穿行
 │  ├─ show.ts            演出状态机（序幕 / 三态 / 结尾 / 循环），对应原 ctrl/state
 │  ├─ overlay.ts         DOM 文字层（1920×1080 舞台等比缩放）
-│  ├─ gesture.ts         MediaPipe 手势（GPU 优先，失败回落 CPU）+ 手部瞄准平滑
-│  ├─ gestureRules.ts    手势→状态映射 / 手腕+中指根 → 瞄准量（纯函数，可单测）
+│  ├─ gesture.ts         MediaPipe 手势（GPU 优先，失败回落 CPU）+ 手部瞄准/手在场位置
+│  ├─ gestureRules.ts    手势→状态映射 / 手腕+中指根 → 瞄准量、手在场位置（纯函数，可单测）
 │  ├─ audio.ts           合成音效（drone / whoosh / chime）+ 背景音乐（淡入、循环）
 │  ├─ input.ts           键鼠输入
 │  └─ main.ts            装配 + 每帧驱动 + 调试参数
@@ -80,7 +81,7 @@ web/
 │  ├─ sweep_dust.py      批量 URL 参数扫描截图（改尘埃半径/点径/亮度）
 │  ├─ verify_m3.py       综合核验（序幕/结尾光晕 + 手势瞄准像素差 + HUD 读数）
 │  ├─ shoot.py           无头 Edge 取图 / dump-dom 封装
-│  ├─ test_handrules.mts / test_handaim.mts / test_show_endwait.mts  node 直跑的单测
+│  ├─ test_handrules.mts / test_handaim.mts / test_handpose.mts / test_show_endwait.mts  node 直跑的单测
 │  └─ contact_sheet.py   多张截图拼联系表
 └─ shots/                自检截图（不是交付物，本地产物不入库）
 ```
@@ -91,7 +92,7 @@ web/
 |---|---|---|
 | `SHOW` | `PROMPT_AT` `AUTO_ENTER` `HOLD` `TRANS` `END_*` | 演出节奏，与原 TD 版一一对应 |
 | `CAMERA` | `fitMul` `liftMul` `baseAzDeg` `targetLift` `travelAmp/Period` `aimYawDeg/aimRollDeg` | 三态取景（`liftMul` 单独压低破损态的抬起量）、尘埃穿行幅度、手势瞄准幅度 |
-| `PARTICLES` | `sizePx` `dustPx` `dustRadius` `dustRadialPow` `dustBright` `burst` `aperture` `fogDensity` `nearDust` | 点径（屏幕像素）、尘埃球、爆散半径、景深与雾、近景尘埃密度 |
+| `PARTICLES` | `sizePx` `dustPx` `dustRadius` `dustRadialPow` `dustBright` `burst` `aperture` `fogDensity` `nearDust` `hand` | 点径（屏幕像素）、尘埃球、爆散半径、景深与雾、近景尘埃密度、手在场扰动 |
 | `POST` | `bloomStrength/Threshold` `exposure` | 光晕与曝光 |
 | `OVERLAY` / `TEXTS` | 字号、坐标、文案 | 文案改这里；版面按 1920×1080 设计稿坐标。序幕行数由 `TEXTS.intro` 长度决定（`SHOW.INTRO_LINES` 同步给每行的出现时间） |
 | `GESTURE` | `dwell` `minScore` `map` `aim` | 手势停留时长、置信度阈值、手势→状态映射、瞄准映射/死区/平滑 |
@@ -101,6 +102,7 @@ web/
 **改尘埃浓淡**：`dustPx`（主尘埃点径）+ `nearDust.count/brightness`（近景层，程序生成、不增文件体积）。
 **尘埃球为什么以相机为球心**：老版本尘埃球以模型中心为球心（半径 34 m），而序幕相机贴在球壳内侧，朝球心方向的光线路很长（亮），朝外方向几乎穿不出球壳（空），于是出现「一侧亮一侧空」。现在球心跟随相机（`particles.ts` 的 `uDustOrigin`），任意方向的光路都等于半径 → 360° 数学上均匀；代价是整团尘埃跟着镜头走、失去穿行视差（只剩 world 空间的 flow 漂移）。半径因此从 34 m 收到 **22 m**（直接决定路长→亮度，实测序幕/结尾环形亮度 ≈0.015–0.019，CV 从 0.74/0.82 降到 0.12）。
 **手势瞄准**：`CAMERA.aimYawDeg`（±26°）`aimRollDeg`（±7°）控制幅度，`GESTURE.aim.spanX/rollSpanDeg/deadzone/smoothTau` 控制「手移多远=满幅 / 倾多少度=满幅 / 中央死区 / 平滑迟钝」。
+**手在场（即时反馈）**：手中心（手腕 0 与中指根 9 的中点，取画面里较近的那只手）按「当前相机→主体距离」投到世界空间，着色器里 `PARTICLES.hand.radius`（6 m）内的粒子沿远离手的方向推开 `push`（3.5 m）、再沿手速拖 `trail`（0.5，只在移动时明显），手附近颗粒提亮 `glow`（0.55）并略微放大；`smoothTau`（0.12 s）是位置/在场的平滑，`velMax`（34 m/s）限制识别跳点造成的甩飞。不需要保持任何手势——它只是「手出现在画面里」的连续反馈；没有手时自动平复。
 **破损态取景**：`CAMERA.fitMul.damaged`（1.10）+ `CAMERA.liftMul.damaged`（0.45）。破损模型的横向 43.8 m、进深 27.5 m，相机眼高又只有约 2.4 m；旧参数（0.86 / 1.0）下最近的地面/碎石被画面底边切掉，宽屏（用户常见 2.0 左右）更明显。单独压低这个态的抬起量并略微退远后，真实窗口（≈1.92 宽高比）下贴底边的点从 14.9% 降到约 0.4%、右下角从 99.9% 亮像素降到 0；其余两态 `liftMul` 仍为 1，构图不变。
 **改聚合力度**：`SHOW.TRANS`（过渡时长，现 2.2s）+ `PARTICLES.burst`（爆散半径，现 16/14/11 米）。
 **文字版面**：序幕四行与「伸手，进入」居中（`TEXTS.layout.intro.x = 0` + `width = 1920` + `align = 'center'`）；三态正文按设计稿放在**左下角**（`layout.caption.x = 99, y = 62`）。原貌/破损态左下角正好是亮部点云，正文加了较重的暗色描边（`overlay.ts` 里 caption 的 `textShadow`）保证可读；行数不同的三段共用同一个底边，切态时底边对齐、顶边自然参差。
@@ -123,6 +125,9 @@ web/
 | `?endwait=2` | 改写「遗址停留满多久进结尾」（秒），短时序核验 |
 | `?waitruins` | 直接落到「遗址 + 三态都看过」，配合 `?endwait=` 核验结尾等待 |
 | `?aim=0.8,-0.3` | 注入手势瞄准值（跳过平滑，截可复现画面） |
+| `?hand=0.5,0.5` | 注入手在画面里的位置（镜像后 0..1 坐标），核验「手在场」扰动 |
+| `?handvel=20,0` | 注入手速（米/秒），核验尘埃尾迹（静态手不会拖，只有手速才拖） |
+| `?handr=6` `?handpush=3.5` `?handtrail=0.5` `?handglow=0.55` | 不改代码直接调手在场的影响半径/推离量/拖尾/提亮 |
 | `?hide=field` / `?hide=near` | 分别隐藏主粒子 / 近景尘埃层，逐层排查亮度 |
 | `?dustr=22` `?dustpx=8` `?dustbright=0.55` `?dustpow=0.333` `?nearbright=0.4` | 不改代码直接调尘埃半径/点径/亮度/径向指数/近景亮度 |
 | `?pauseafter` | 配合 `?ending`：跳到结尾后保持暂停，方便取定格图 |
